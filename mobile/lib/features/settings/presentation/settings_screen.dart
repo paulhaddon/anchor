@@ -1,18 +1,21 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../app/router/app_routes.dart';
 import '../../../core/links/link_utils.dart';
+import '../../../core/links/project_links.dart';
 import '../../../core/motion/haptics.dart';
 import '../../../core/motion/springs.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/network/server_address.dart';
 import '../../../core/network/server_config_provider.dart';
+import '../../../core/platform/language_settings.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/context_extensions.dart';
 import '../../../core/theme/display_density.dart';
@@ -36,6 +39,7 @@ import '../../notes/presentation/notes_controller.dart';
 import '../../server/data/server_info_provider.dart';
 import '../../sync/data/sync_compatibility.dart';
 import '../../sync/presentation/compatibility_messages.dart';
+import '../../two_factor/presentation/two_factor_status_provider.dart';
 import 'editor_preferences_controller.dart';
 import 'theme_preferences_controller.dart';
 
@@ -163,25 +167,36 @@ class _AppearanceSection extends ConsumerWidget {
     final l10n = context.l10n;
     return Section(
       label: l10n.settingsAppearance,
-      child: GroupedList(
-        children: [
-          const _ThemePicker(),
-          StackedListTile(
-            label: l10n.settingsDensity,
-            subtitle: l10n.settingsDensityHelp,
-            child: SegmentedControl<DisplayDensity>(
-              semanticLabel: l10n.settingsDensity,
-              value: density,
-              segments: [
-                for (final option in DisplayDensity.values)
-                  Segment(value: option, label: option.labelIn(l10n)),
-              ],
-              onChanged: (option) => ref
-                  .read(displayDensityControllerProvider.notifier)
-                  .setDensity(option),
+      child: FutureBuilder(
+        future: LanguageSettings.isAvailable,
+        builder: (context, snapshot) => GroupedList(
+          children: [
+            const _ThemePicker(),
+            if (snapshot.data ?? false)
+              GroupedListTile(
+                icon: LucideIcons.languages,
+                label: l10n.settingsLanguage,
+                value: l10n.languageName,
+                showChevron: true,
+                onTap: LanguageSettings.open,
+              ),
+            StackedListTile(
+              label: l10n.settingsDensity,
+              subtitle: l10n.settingsDensityHelp,
+              child: SegmentedControl<DisplayDensity>(
+                semanticLabel: l10n.settingsDensity,
+                value: density,
+                segments: [
+                  for (final option in DisplayDensity.values)
+                    Segment(value: option, label: option.labelIn(l10n)),
+                ],
+                onChanged: (option) => ref
+                    .read(displayDensityControllerProvider.notifier)
+                    .setDensity(option),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -463,6 +478,10 @@ class _AccountSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final oidc = ref.watch(oidcConfigProvider).value;
+    final hasPassword = user?.hasPassword ?? true;
+    final twoFactor = hasPassword
+        ? ref.watch(twoFactorStatusProvider).value
+        : null;
     final l10n = context.l10n;
     final managed = oidc?.enabled == true
         ? l10n.settingsPasswordManaged(oidc!.providerName)
@@ -471,14 +490,27 @@ class _AccountSection extends ConsumerWidget {
       label: l10n.settingsAccount,
       child: GroupedList(
         children: [
-          if (user?.hasPassword ?? true)
+          if (user?.hasPassword ?? true) ...[
             GroupedListTile(
               icon: LucideIcons.lock,
               label: l10n.settingsPassword,
               showChevron: true,
               onTap: () => context.push(AppRoutes.changePassword),
-            )
-          else
+            ),
+            // Hidden only once the server says it can't offer it.
+            if (twoFactor?.isAvailable ?? true)
+              GroupedListTile(
+                icon: LucideIcons.shieldCheck,
+                label: l10n.twoFactorTitle,
+                value: switch (twoFactor?.totp.isEnabled) {
+                  true => l10n.twoFactorOn,
+                  false => l10n.twoFactorOff,
+                  null => null,
+                },
+                showChevron: true,
+                onTap: () => context.push(AppRoutes.twoFactor),
+              ),
+          ] else
             GroupedListTile(
               icon: LucideIcons.keyRound,
               label: l10n.settingsPassword,
@@ -489,6 +521,13 @@ class _AccountSection extends ConsumerWidget {
             label: l10n.settingsSignOut,
             isDanger: true,
             onTap: () => _signOut(context, ref),
+          ),
+          GroupedListTile(
+            icon: LucideIcons.trash2,
+            label: l10n.settingsDeleteAccount,
+            isDanger: true,
+            showChevron: true,
+            onTap: () => context.push(AppRoutes.deleteAccount),
           ),
         ],
       ),
@@ -501,7 +540,6 @@ class _HelpSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.anchor;
     final l10n = context.l10n;
     return Section(
       label: l10n.settingsHelp,
@@ -514,23 +552,53 @@ class _HelpSection extends StatelessWidget {
             showChevron: true,
             onTap: () => context.push(AppRoutes.logs),
           ),
-          GroupedListTile(
-            icon: LucideIcons.coffee,
-            label: l10n.settingsSupport,
-            subtitle: l10n.settingsSupportHelp,
-            trailing: Icon(
-              LucideIcons.arrowUpRight,
-              size: AnchorTokens.sizeIconSmall,
-              color: colors.appMuted.withValues(alpha: 0.7),
-            ),
-            onTap: () =>
-                launchExternal(context, 'https://www.buymeacoffee.com/zahid'),
+          _linkTile(
+            context,
+            icon: LucideIcons.codeXml,
+            label: l10n.settingsGitHub,
+            subtitle: l10n.settingsGitHubHelp,
+            url: ProjectLinks.github,
           ),
+          _linkTile(
+            context,
+            icon: LucideIcons.messagesSquare,
+            label: l10n.settingsDiscord,
+            subtitle: l10n.settingsDiscordHelp,
+            url: ProjectLinks.discord,
+          ),
+          if (defaultTargetPlatform != TargetPlatform.iOS)
+            _linkTile(
+              context,
+              icon: LucideIcons.coffee,
+              label: l10n.settingsSupport,
+              subtitle: l10n.settingsSupportHelp,
+              url: ProjectLinks.support,
+            ),
         ],
       ),
     );
   }
 }
+
+/// A row that opens [url] outside the app. A [GroupedListTile] itself, so
+/// [GroupedList] draws the lines between rows.
+GroupedListTile _linkTile(
+  BuildContext context, {
+  required IconData icon,
+  required String label,
+  required String subtitle,
+  required String url,
+}) => GroupedListTile(
+  icon: icon,
+  label: label,
+  subtitle: subtitle,
+  trailing: Icon(
+    LucideIcons.arrowUpRight,
+    size: AnchorTokens.sizeIconSmall,
+    color: context.anchor.appMuted.withValues(alpha: 0.7),
+  ),
+  onTap: () => launchExternal(context, url),
+);
 
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile({

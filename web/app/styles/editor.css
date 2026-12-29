@@ -150,17 +150,37 @@
   font-family: var(--font-mono);
   font-size: var(--text-code);
   line-height: var(--note-line-height, 1.4);
-  overflow-x: auto;
-  white-space: pre;
-  scrollbar-width: thin;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
 }
 .anchor-quill .ql-editor .ql-code-block {
-  white-space: pre;
+  white-space: pre-wrap;
+  text-indent: min(calc((var(--code-indent, 0) + 2) * 1ch), 50%) hanging;
 }
 @media (hover: none) {
   .anchor-quill .ql-editor .ql-code-block-container {
     padding-top: --spacing(10);
   }
+}
+
+/* Inline code, the same as in cards (note-body.css). */
+.anchor-quill .ql-editor code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--note-surface);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--note-border) 70%, transparent);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* The highlight is painted behind the text. */
+.anchor-quill .ql-editor mark.hl code,
+.anchor-quill .ql-editor code:has(mark.hl) {
+  background: none;
 }
 
 /* Lists. Nesting must stay a margin: the drag handle aligns to the li box. */
@@ -212,7 +232,7 @@
   display: grid;
   place-items: center;
   width: 22px;
-  height: 1.7em;
+  height: calc(var(--note-line-height, 1.4) * 1em);
   margin: 0;
   color: var(--note-muted);
 }
@@ -251,7 +271,7 @@
   font-size: 0.9em;
   /* The same box as the text line, in this smaller font's units. */
   top: calc(0.1em / 0.9);
-  height: calc(1.7em / 0.9);
+  height: calc(var(--note-line-height, 1.4) * 1em / 0.9);
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
@@ -263,7 +283,7 @@
 }
 .anchor-quill .ql-editor li[data-list="checked"] > .ql-ui,
 .anchor-quill .ql-editor li[data-list="unchecked"] > .ql-ui {
-  top: calc(0.1em + 0.85em - var(--box) / 2);
+  top: calc(0.1em + var(--note-line-height, 1.4) * 0.5em - var(--box) / 2);
   left: var(--box-left);
   width: var(--box);
   height: var(--box);

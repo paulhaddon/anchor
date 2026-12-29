@@ -17,11 +17,18 @@ void main() {
 
   tearDown(() => dir.delete(recursive: true));
 
-  Future<void> dropColumns(AppDatabase db, List<String> columns) async {
+  Future<void> dropColumns(
+    AppDatabase db,
+    List<String> columns, {
+    String table = 'notes',
+  }) async {
     for (final column in columns) {
-      await db.customStatement('ALTER TABLE notes DROP COLUMN $column');
+      await db.customStatement('ALTER TABLE $table DROP COLUMN $column');
     }
   }
+
+  Future<void> dropAttachmentCopyColumns(AppDatabase db) =>
+      dropColumns(db, _attachmentCopyColumns, table: 'note_attachments');
 
   Future<void> withDatabase(Future<void> Function(AppDatabase db) body) async {
     final db = AppDatabase.forTesting(NativeDatabase(file));
@@ -38,7 +45,12 @@ void main() {
       await withDatabase((db) async {
         await db.customStatement('DROP TABLE note_revisions');
         await db.customStatement('DROP TABLE note_history_state');
-        await dropColumns(db, [..._reminderColumns, ..._syncedCopyColumns]);
+        await dropColumns(db, [
+          ..._reminderColumns,
+          ..._syncedCopyColumns,
+          ..._createdAtColumns,
+        ]);
+        await dropAttachmentCopyColumns(db);
         await db.customStatement('PRAGMA user_version = 8');
       });
 
@@ -87,7 +99,12 @@ void main() {
               localRev: const Value(4),
             ),
           );
-      await dropColumns(db, [..._reminderColumns, ..._syncedCopyColumns]);
+      await dropColumns(db, [
+        ..._reminderColumns,
+        ..._syncedCopyColumns,
+        ..._createdAtColumns,
+      ]);
+      await dropAttachmentCopyColumns(db);
       await db.customStatement('PRAGMA user_version = 9');
     });
 
@@ -113,7 +130,8 @@ void main() {
         await db
             .into(db.syncState)
             .insert(const SyncStateCompanion(cursor: Value('cursor-42')));
-        await dropColumns(db, _syncedCopyColumns);
+        await dropColumns(db, [..._syncedCopyColumns, ..._createdAtColumns]);
+        await dropAttachmentCopyColumns(db);
         await db.customStatement('PRAGMA user_version = 10');
       });
 
@@ -160,7 +178,8 @@ void main() {
                 isSynced: const Value(true),
               ),
             );
-        await dropColumns(db, _syncedCopyColumns);
+        await dropColumns(db, [..._syncedCopyColumns, ..._createdAtColumns]);
+        await dropAttachmentCopyColumns(db);
         await db.customStatement('PRAGMA user_version = 10');
       });
 
@@ -186,7 +205,12 @@ void main() {
       await db
           .into(db.syncState)
           .insert(const SyncStateCompanion(cursor: Value('cursor-42')));
-      await dropColumns(db, [..._reminderColumns, ..._syncedCopyColumns]);
+      await dropColumns(db, [
+        ..._reminderColumns,
+        ..._syncedCopyColumns,
+        ..._createdAtColumns,
+      ]);
+      await dropAttachmentCopyColumns(db);
       await db.customStatement('PRAGMA user_version = 9');
     });
 
@@ -195,7 +219,68 @@ void main() {
       expect(state.cursor, isNull);
     });
   });
+
+  test('a database from before created dates dates its notes by their last '
+      'edit and downloads the feed again', () async {
+    await withDatabase((db) async {
+      await db
+          .into(db.notes)
+          .insert(
+            NotesCompanion.insert(
+              id: 'n1',
+              title: 'Groceries',
+              updatedAt: Value(DateTime.utc(2026, 9, 3, 8, 30)),
+            ),
+          );
+      await db
+          .into(db.syncState)
+          .insert(const SyncStateCompanion(cursor: Value('cursor-42')));
+      await dropColumns(db, _createdAtColumns);
+      await dropAttachmentCopyColumns(db);
+      await db.customStatement('PRAGMA user_version = 11');
+    });
+
+    await withDatabase((db) async {
+      final note = await db.select(db.notes).getSingle();
+      expect(note.createdAt?.toUtc(), DateTime.utc(2026, 9, 3, 8, 30));
+      expect((await db.select(db.syncState).getSingle()).cursor, isNull);
+    });
+  });
+  test(
+    'a database from before attachment copies keeps its attachments',
+    () async {
+      await withDatabase((db) async {
+        await db
+            .into(db.noteAttachments)
+            .insert(
+              NoteAttachmentsCompanion.insert(
+                id: 'a1',
+                noteId: 'n1',
+                type: 'image',
+                originalFilename: 'beach.jpg',
+                mimeType: 'image/jpeg',
+                fileSize: 2048,
+                syncStatus: const Value('pending_upload'),
+              ),
+            );
+        await dropAttachmentCopyColumns(db);
+        await db.customStatement('PRAGMA user_version = 12');
+      });
+
+      await withDatabase((db) async {
+        final attachment = await db.select(db.noteAttachments).getSingle();
+        expect(attachment.originalFilename, 'beach.jpg');
+        expect(attachment.syncStatus, 'pending_upload');
+        expect(attachment.copiedFromId, isNull);
+        expect(attachment.copiedFromNoteId, isNull);
+      });
+    },
+  );
 }
+
+const _attachmentCopyColumns = ['copied_from_id', 'copied_from_note_id'];
+
+const _createdAtColumns = ['created_at'];
 
 const _syncedCopyColumns = [
   'synced_title',

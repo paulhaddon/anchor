@@ -5,12 +5,16 @@ import {
   Bold,
   ChevronDown,
   ChevronLeft,
+  Code,
   Eraser,
   Highlighter,
   Italic,
+  Link as LinkIcon,
+  RemoveFormatting,
   Strikethrough,
   Underline,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import * as React from "react";
 import { create } from "zustand";
 import { menuSurface } from "@/components/ui/dropdown-menu";
@@ -21,7 +25,9 @@ import { useRovingFocus } from "@/lib/hooks/use-roving-focus";
 import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import {
+  clearTextStyles,
   getTextFormat,
+  hasTextStyle,
   isInCodeBlock,
   type QuillInstance,
   rememberConversion,
@@ -30,13 +36,13 @@ import {
 
 export type HighlightColor = (typeof HIGHLIGHTS)[number];
 
-const COLOR_NAMES: Record<HighlightColor, string> = {
-  yellow: "Yellow",
-  green: "Green",
-  blue: "Blue",
-  pink: "Pink",
-  purple: "Purple",
-};
+const COLOR_NAMES = {
+  yellow: "editorHighlightYellow",
+  green: "editorHighlightGreen",
+  blue: "editorHighlightBlue",
+  pink: "editorHighlightPink",
+  purple: "editorHighlightPurple",
+} as const satisfies Record<HighlightColor, string>;
 
 const LAST_KEY = "anchor.highlight.last";
 
@@ -61,7 +67,8 @@ const useLastHighlightColor = create<{
   },
 }));
 
-const highlightKeys = () => (isMac() ? "⇧⌘H" : "Ctrl+Shift+H");
+const highlightKeys = (t: ReturnType<typeof useTranslations>) =>
+  isMac() ? "⇧⌘H" : `${t("uiCtrlKey")}+${t("uiShiftKey")}+H`;
 
 const useColorsMenu = create<{ isOpen: boolean }>(() => ({ isOpen: false }));
 
@@ -117,15 +124,16 @@ function HighlightSwatches({
   current: unknown;
   onPick: (color: HighlightColor) => void;
 }) {
+  const t = useTranslations();
   return (
     <>
       {HIGHLIGHTS.map((color) => (
-        <Tip key={color} label={COLOR_NAMES[color]}>
+        <Tip key={color} label={t(COLOR_NAMES[color])}>
           <button
             type="button"
             className="hl-dot"
             data-hl={color}
-            aria-label={COLOR_NAMES[color]}
+            aria-label={t(COLOR_NAMES[color])}
             aria-pressed={current === color}
             onMouseDown={keepSelection}
             onClick={() => onPick(color)}
@@ -145,6 +153,7 @@ export function HighlightSplitButton({
   disabled?: boolean;
   onPhoneColors: () => void;
 }) {
+  const t = useTranslations();
   const last = useLastHighlightColor((s) => s.color);
   const isPhone = useIsPhone();
   const [open, setOpen] = React.useState(false);
@@ -187,14 +196,28 @@ export function HighlightSplitButton({
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Anchor asChild>
         <span ref={box} className="hl-split" data-hl={last}>
-          <Tip label={isPhone ? undefined : `Highlight (${highlightKeys()})`}>
+          <Tip
+            label={
+              isPhone
+                ? undefined
+                : t("editorToolTip", {
+                    label: t("editorHighlight"),
+                    shortcut: highlightKeys(t),
+                  })
+            }
+          >
             <button
               type="button"
               className="b hl-main"
               aria-label={
                 isPhone
-                  ? "Highlight colors"
-                  : `Highlight with ${COLOR_NAMES[last]} (${highlightKeys()})`
+                  ? t("editorHighlightColors")
+                  : t("editorToolTip", {
+                      label: t("editorHighlightWith", {
+                        color: t(COLOR_NAMES[last]),
+                      }),
+                      shortcut: highlightKeys(t),
+                    })
               }
               aria-disabled={disabled || undefined}
               onMouseDown={keepSelection}
@@ -217,7 +240,7 @@ export function HighlightSplitButton({
               ref={more}
               type="button"
               className="b hl-more"
-              aria-label="Highlight colors"
+              aria-label={t("editorHighlightColors")}
               aria-expanded={open}
               aria-disabled={disabled || undefined}
               onMouseDown={keepSelection}
@@ -239,7 +262,7 @@ export function HighlightSplitButton({
         <PopoverPrimitive.Content
           ref={colors}
           role="group"
-          aria-label="Highlight colors"
+          aria-label={t("editorHighlightColors")}
           align="start"
           sideOffset={6}
           onOpenAutoFocus={(e) => {
@@ -307,12 +330,13 @@ export function PhoneHighlightRow({
   canErase: boolean;
   onBack: () => void;
 }) {
+  const t = useTranslations();
   return (
     <>
       <button
         type="button"
         className="b"
-        aria-label="Back to formatting"
+        aria-label={t("editorBackToFormatting")}
         onMouseDown={keepSelection}
         onClick={onBack}
       >
@@ -326,11 +350,11 @@ export function PhoneHighlightRow({
         }}
       />
       <span className="dv" aria-hidden />
-      <Tip label="Remove highlight">
+      <Tip label={t("editorRemoveHighlight")}>
         <button
           type="button"
           className="b"
-          aria-label="Remove highlight"
+          aria-label={t("editorRemoveHighlight")}
           aria-disabled={!canErase || undefined}
           onMouseDown={keepSelection}
           onClick={() => {
@@ -351,23 +375,44 @@ interface Place {
   below: boolean;
 }
 
+/** Typed marks that turn the words between them into a format. */
+const TYPED_MARKS = [
+  {
+    mark: "==",
+    pattern: /==(\S(?:[^=\n]*\S)?)==$/,
+    format: "highlight",
+    value: "yellow",
+  },
+  {
+    mark: "`",
+    pattern: /(?<!`)`([^`\s](?:[^`\n]*[^`\s])?)`$/,
+    format: "code",
+    value: true,
+  },
+] as const;
+
 const FORMATS = [
-  { key: "bold", label: "Bold", icon: <Bold /> },
-  { key: "italic", label: "Italic", icon: <Italic /> },
-  { key: "underline", label: "Underline", icon: <Underline /> },
-  { key: "strike", label: "Strikethrough", icon: <Strikethrough /> },
+  { key: "bold", label: "editorBold", icon: <Bold /> },
+  { key: "italic", label: "editorItalic", icon: <Italic /> },
+  { key: "underline", label: "editorUnderline", icon: <Underline /> },
+  { key: "strike", label: "editorStrikethrough", icon: <Strikethrough /> },
+  { key: "code", label: "editorInlineCode", icon: <Code /> },
 ] as const;
 
 export function SelectionToolbar({
   getQuill,
   container,
+  onLink,
 }: {
   getQuill: () => QuillInstance | null;
   container: HTMLDivElement | null;
+  onLink: () => void;
 }) {
+  const t = useTranslations();
   const [place, setPlace] = React.useState<Place | null>(null);
   const [format, setFormat] = React.useState<Record<string, unknown>>({});
   const [canErase, setCanErase] = React.useState(false);
+  const [canClear, setCanClear] = React.useState(false);
   const isColorsMenuOpen = useColorsMenu((s) => s.isOpen);
   const roving = useRovingFocus<HTMLDivElement>();
   const bar = roving.ref;
@@ -415,6 +460,7 @@ export function SelectionToolbar({
       });
       setFormat(getTextFormat(quill, selection.index, selection.length));
       setCanErase(hasHighlight(quill, selection));
+      setCanClear(hasTextStyle(quill, selection));
     };
 
     const convertMarks = () => {
@@ -423,18 +469,20 @@ export function SelectionToolbar({
       if (quill.getFormat(selection.index, 0)["code-block"]) return;
       const [, offset] = quill.getLine(selection.index);
       const start = selection.index - offset;
-      const match = /==(\S(?:[^=\n]*\S)?)==$/.exec(
-        quill.getText(start, offset),
-      );
-      if (!match) return;
+      const text = quill.getText(start, offset);
+      const mark = TYPED_MARKS.find((option) => option.pattern.test(text));
+      const match = mark?.pattern.exec(text);
+      if (!mark || !match) return;
       const from = start + match.index;
+      const size = mark.mark.length;
+      if (quill.getFormat(from, 1)[mark.format]) return;
       quill.history.cutoff();
-      quill.deleteText(selection.index - 2, 2, "user");
-      quill.deleteText(from, 2, "user");
-      quill.formatText(from, match[1].length, "highlight", "yellow", "user");
+      quill.deleteText(selection.index - size, size, "user");
+      quill.deleteText(from, size, "user");
+      quill.formatText(from, match[1].length, mark.format, mark.value, "user");
       quill.history.cutoff();
       quill.setSelection(from + match[1].length, 0, "silent");
-      quill.format("highlight", false, "api");
+      quill.format(mark.format, false, "api");
       rememberConversion(quill);
     };
 
@@ -448,7 +496,7 @@ export function SelectionToolbar({
         if (
           source === "user" &&
           !quill?.history.ignoreChange &&
-          delta.ops.some((op) => op.insert === "=")
+          delta.ops.some((op) => op.insert === "=" || op.insert === "`")
         )
           queueMicrotask(convertMarks);
       }
@@ -534,6 +582,7 @@ export function SelectionToolbar({
     fn(quill, selection);
     setFormat(getTextFormat(quill, selection.index, selection.length));
     setCanErase(hasHighlight(quill, selection));
+    setCanClear(hasTextStyle(quill, selection));
   };
 
   if (!place || isColorsMenuOpen) return null;
@@ -545,7 +594,7 @@ export function SelectionToolbar({
         place.below ? "animate-pop-in" : "animate-pop-up",
       )}
       role="toolbar"
-      aria-label="Format selection"
+      aria-label={t("editorFormatSelection")}
       onFocus={roving.onFocus}
       onKeyDown={roving.onKeyDown}
       style={{
@@ -560,13 +609,24 @@ export function SelectionToolbar({
         current={format.highlight}
         onPick={(color) => run((quill) => applyHighlight(quill, color))}
       />
+      <Tip label={t("editorRemoveHighlight")}>
+        <button
+          type="button"
+          className="fb"
+          aria-label={t("editorRemoveHighlight")}
+          aria-disabled={!canErase || undefined}
+          onClick={() => canErase && run((quill) => removeHighlight(quill))}
+        >
+          <Eraser aria-hidden />
+        </button>
+      </Tip>
       <span className="dv" aria-hidden />
       {FORMATS.map((option) => (
-        <Tip key={option.key} label={option.label}>
+        <Tip key={option.key} label={t(option.label)}>
           <button
             type="button"
             className="fb"
-            aria-label={option.label}
+            aria-label={t(option.label)}
             aria-pressed={!!format[option.key]}
             onClick={() =>
               run((quill, selection) =>
@@ -578,16 +638,30 @@ export function SelectionToolbar({
           </button>
         </Tip>
       ))}
-      <span className="dv" aria-hidden />
-      <Tip label="Remove highlight">
+      <Tip label={t("editorClearFormatting")}>
         <button
           type="button"
           className="fb"
-          aria-label="Remove highlight"
-          aria-disabled={!canErase || undefined}
-          onClick={() => canErase && run((quill) => removeHighlight(quill))}
+          aria-label={t("editorClearFormatting")}
+          aria-disabled={!canClear || undefined}
+          onClick={() =>
+            canClear &&
+            run((quill, selection) => clearTextStyles(quill, selection))
+          }
         >
-          <Eraser aria-hidden />
+          <RemoveFormatting aria-hidden />
+        </button>
+      </Tip>
+      <span className="dv" aria-hidden />
+      <Tip label={format.link ? t("editorEditLink") : t("editorLink")}>
+        <button
+          type="button"
+          className="fb"
+          aria-label={format.link ? t("editorEditLink") : t("editorLink")}
+          aria-pressed={!!format.link}
+          onClick={onLink}
+        >
+          <LinkIcon aria-hidden />
         </button>
       </Tip>
     </div>

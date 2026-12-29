@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/links/link_utils.dart';
 import '../../../../core/motion/haptics.dart';
@@ -62,7 +62,7 @@ class _LinkEditSheetState extends State<LinkEditSheet> {
     super.initState();
     _url.addListener(() => setState(() {}));
     if (!_isEditing) _prefillFromClipboard();
-    Future.delayed(const Duration(milliseconds: 320), () {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       (widget.initialText.isEmpty && widget.initialUrl.isEmpty
               ? _textFocus

@@ -2,12 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Eye, EyeOff, KeyRound, RotateCw } from "lucide-react";
+import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { LoadFailedRow } from "@/components/ui/empty-state";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { Tip } from "@/components/ui/tooltip";
@@ -15,11 +17,21 @@ import {
   getApiToken,
   regenerateApiToken,
   revokeApiToken,
+  setApiTokenAccess,
 } from "@/features/auth/api";
+import type { ApiTokenResponse } from "@/features/auth/types";
 import { copyText } from "@/lib/clipboard";
 import { useRetry } from "@/lib/hooks/use-retry";
 import { popIconIn, revealText } from "@/lib/motion";
-import { Row, RowText, Section } from "./settings-blocks";
+import {
+  Row,
+  RowText,
+  SaveStatus,
+  Section,
+  useSaveStatus,
+} from "./settings-blocks";
+
+type Access = NonNullable<ApiTokenResponse["access"]>;
 
 const maskToken = (token: string) =>
   token.length <= 12
@@ -27,6 +39,7 @@ const maskToken = (token: string) =>
     : `${token.slice(0, 8)}${"•".repeat(16)}${token.slice(-4)}`;
 
 export function ApiTokenSection() {
+  const t = useTranslations();
   const queryClient = useQueryClient();
   const generateButtonId = React.useId();
   const [shown, setShown] = React.useState(false);
@@ -40,6 +53,8 @@ export function ApiTokenSection() {
   });
   const tokenRetry = useRetry(tokenQuery.refetch);
   const token = tokenQuery.data?.apiToken ?? null;
+  const access = tokenQuery.data?.access;
+  const [accessSaveState, setAccessSaveState] = useSaveStatus();
   const value = token && (shown ? token : maskToken(token));
   const tokenField = React.useRef<HTMLInputElement>(null);
   const eyeButton = React.useRef<HTMLButtonElement>(null);
@@ -66,14 +81,14 @@ export function ApiTokenSection() {
       setShown(true);
       setConfirming(null);
       toast.success(
-        token
-          ? "API token regenerated. Update it in your apps."
-          : "API token generated",
+        token ? t("settingsTokenRegenerated") : t("settingsTokenGenerated"),
       );
     },
     onError: () =>
       toast.error(
-        token ? "Couldn’t regenerate the token" : "Couldn’t generate a token",
+        token
+          ? t("settingsTokenRegenerateFailed")
+          : t("settingsTokenGenerateFailed"),
         { retry: () => generate.mutate() },
       ),
   });
@@ -83,33 +98,51 @@ export function ApiTokenSection() {
       queryClient.setQueryData(["api-token"], res);
       setShown(false);
       setConfirming(null);
-      toast.success("API token revoked");
+      toast.success(t("settingsTokenRevoked"));
     },
     onError: () =>
-      toast.error("Couldn’t revoke the token", {
+      toast.error(t("settingsTokenRevokeFailed"), {
         retry: () => revoke.mutate(),
       }),
+  });
+
+  const saveAccess = useMutation({
+    mutationFn: setApiTokenAccess,
+    onMutate: (next: Access) => {
+      const before = queryClient.getQueryData<ApiTokenResponse>(["api-token"]);
+      queryClient.setQueryData<ApiTokenResponse>(["api-token"], (prev) =>
+        prev ? { ...prev, access: next } : prev,
+      );
+      return { before };
+    },
+    onSuccess: () => setAccessSaveState("saved"),
+    onError: (_, next, context) => {
+      queryClient.setQueryData(["api-token"], context?.before);
+      toast.error(t("settingsTokenAccessChangeFailed"), {
+        retry: () => saveAccess.mutate(next),
+      });
+    },
   });
 
   const copy = () => {
     if (!token) return;
     copyText(token).then(
-      () => toast.success("Token copied"),
-      () => toast.error("Couldn’t copy the token"),
+      () => toast.success(t("settingsTokenCopied")),
+      () => toast.error(t("settingsTokenCopyFailed")),
     );
   };
 
   return (
     <Section
       id="token"
-      title="API token"
-      description="Lets other apps read your notes."
+      title={t("settingsApiToken")}
+      description={t("settingsApiTokenHelp")}
     >
       {tokenQuery.isError || tokenRetry.isRetrying ? (
         <Row>
           <LoadFailedRow
             className="flex-1"
-            message="Couldn’t load your token."
+            message={t("settingsTokenLoadFailed")}
             onRetry={tokenRetry.retry}
             isRetrying={tokenRetry.isRetrying}
           />
@@ -125,26 +158,32 @@ export function ApiTokenSection() {
             ref={tokenField}
             readOnly
             mono
-            aria-label="API token"
+            aria-label={t("settingsApiToken")}
             value={value ?? ""}
             icon={<KeyRound aria-hidden />}
             end={
               <span className="-mr-1.5 flex gap-0.5">
-                <Tip label={shown ? "Hide token" : "Show token"}>
+                <Tip
+                  label={
+                    shown ? t("settingsHideToken") : t("settingsShowToken")
+                  }
+                >
                   <button
                     ref={eyeButton}
                     type="button"
-                    aria-label={shown ? "Hide token" : "Show token"}
+                    aria-label={
+                      shown ? t("settingsHideToken") : t("settingsShowToken")
+                    }
                     onClick={() => setShown((s) => !s)}
                     className="grid size-7 cursor-pointer place-items-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-foreground/6 hover:text-foreground [&_svg]:size-4"
                   >
                     {shown ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
                   </button>
                 </Tip>
-                <Tip label="Copy token">
+                <Tip label={t("settingsCopyToken")}>
                   <button
                     type="button"
-                    aria-label="Copy token"
+                    aria-label={t("settingsCopyToken")}
                     onClick={copy}
                     className="grid size-7 cursor-pointer place-items-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-foreground/6 hover:text-foreground [&_svg]:size-4"
                   >
@@ -155,8 +194,11 @@ export function ApiTokenSection() {
             }
           />
           <FieldDescription>
-            Anyone with this token can read your notes. If it leaks, regenerate
-            it.
+            {t(
+              access === "readOnly"
+                ? "settingsTokenWarning"
+                : "settingsTokenWarningEdit",
+            )}
           </FieldDescription>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -164,37 +206,59 @@ export function ApiTokenSection() {
               onClick={() => setConfirming("regenerate")}
             >
               <RotateCw aria-hidden />
-              Regenerate
+              {t("settingsTokenRegenerate")}
             </Button>
             <Button variant="danger" onClick={() => setConfirming("revoke")}>
-              Revoke
+              {t("settingsTokenRevoke")}
             </Button>
           </div>
         </Row>
       ) : (
         <Row>
           <RowText
-            title="No token"
-            text="Generate one when an app asks for it."
+            title={t("settingsNoToken")}
+            text={t("settingsNoTokenHelp")}
           />
           <Button
             id={generateButtonId}
             variant="secondary"
             onClick={() => generate.mutate()}
-            busy={generate.isPending && "Generating…"}
+            busy={generate.isPending && t("settingsTokenGenerating")}
           >
             <KeyRound aria-hidden />
-            Generate token
+            {t("settingsGenerateToken")}
           </Button>
+        </Row>
+      )}
+      {access && (
+        <Row>
+          <RowText
+            title={t("settingsTokenAccess")}
+            saved={<SaveStatus state={accessSaveState} />}
+            text={t(
+              access === "readOnly"
+                ? "settingsTokenAccessReadHelp"
+                : "settingsTokenAccessEditHelp",
+            )}
+          />
+          <SegmentedControl
+            aria-label={t("settingsTokenAccess")}
+            value={access}
+            onValueChange={(next) => saveAccess.mutate(next)}
+            options={[
+              { value: "readWrite", label: t("settingsTokenAccessEdit") },
+              { value: "readOnly", label: t("settingsTokenAccessRead") },
+            ]}
+          />
         </Row>
       )}
       <ConfirmationDialog
         open={confirming === "regenerate"}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title="Regenerate the API token?"
-        description="The current token will stop working right away. Apps that use it will need the new one."
-        confirmLabel="Regenerate"
-        busyLabel="Regenerating…"
+        title={t("settingsRegenerateTitle")}
+        description={t("settingsRegenerateMessage")}
+        confirmLabel={t("settingsTokenRegenerate")}
+        busyLabel={t("settingsTokenRegenerating")}
         variant="primary"
         isPending={generate.isPending}
         onConfirm={() => generate.mutate()}
@@ -202,10 +266,10 @@ export function ApiTokenSection() {
       <ConfirmationDialog
         open={confirming === "revoke"}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title="Revoke the API token?"
-        description="Apps that use it will lose access to your notes. You can generate a new token at any time."
-        confirmLabel="Revoke"
-        busyLabel="Revoking…"
+        title={t("settingsRevokeTitle")}
+        description={t("settingsRevokeMessage")}
+        confirmLabel={t("settingsTokenRevoke")}
+        busyLabel={t("settingsTokenRevoking")}
         variant="destructive"
         isPending={revoke.isPending}
         onConfirm={() => revoke.mutate()}

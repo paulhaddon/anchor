@@ -88,6 +88,17 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('active'),
   );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -331,6 +342,7 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     isArchived,
     background,
     state,
+    createdAt,
     updatedAt,
     isSynced,
     version,
@@ -405,6 +417,12 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
       context.handle(
         _stateMeta,
         state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
     if (data.containsKey('updated_at')) {
@@ -603,6 +621,10 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
         DriftSqlType.string,
         data['${effectivePrefix}state'],
       )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -700,6 +722,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
   final bool isArchived;
   final String? background;
   final String state;
+  final DateTime? createdAt;
   final DateTime? updatedAt;
   final bool isSynced;
   final int? version;
@@ -728,6 +751,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     required this.isArchived,
     this.background,
     required this.state,
+    this.createdAt,
     this.updatedAt,
     required this.isSynced,
     this.version,
@@ -763,6 +787,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       map['background'] = Variable<String>(background);
     }
     map['state'] = Variable<String>(state);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<DateTime>(createdAt);
+    }
     if (!nullToAbsent || updatedAt != null) {
       map['updated_at'] = Variable<DateTime>(updatedAt);
     }
@@ -829,6 +856,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           ? const Value.absent()
           : Value(background),
       state: Value(state),
+      createdAt: createdAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdAt),
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedAt),
@@ -895,6 +925,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       background: serializer.fromJson<String?>(json['background']),
       state: serializer.fromJson<String>(json['state']),
+      createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
       version: serializer.fromJson<int?>(json['version']),
@@ -932,6 +963,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       'isArchived': serializer.toJson<bool>(isArchived),
       'background': serializer.toJson<String?>(background),
       'state': serializer.toJson<String>(state),
+      'createdAt': serializer.toJson<DateTime?>(createdAt),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
       'isSynced': serializer.toJson<bool>(isSynced),
       'version': serializer.toJson<int?>(version),
@@ -963,6 +995,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     bool? isArchived,
     Value<String?> background = const Value.absent(),
     String? state,
+    Value<DateTime?> createdAt = const Value.absent(),
     Value<DateTime?> updatedAt = const Value.absent(),
     bool? isSynced,
     Value<int?> version = const Value.absent(),
@@ -991,6 +1024,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     isArchived: isArchived ?? this.isArchived,
     background: background.present ? background.value : this.background,
     state: state ?? this.state,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
     isSynced: isSynced ?? this.isSynced,
     version: version.present ? version.value : this.version,
@@ -1037,6 +1071,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           ? data.background.value
           : this.background,
       state: data.state.present ? data.state.value : this.state,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       isSynced: data.isSynced.present ? data.isSynced.value : this.isSynced,
       version: data.version.present ? data.version.value : this.version,
@@ -1100,6 +1135,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           ..write('isArchived: $isArchived, ')
           ..write('background: $background, ')
           ..write('state: $state, ')
+          ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('isSynced: $isSynced, ')
           ..write('version: $version, ')
@@ -1133,6 +1169,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     isArchived,
     background,
     state,
+    createdAt,
     updatedAt,
     isSynced,
     version,
@@ -1165,6 +1202,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           other.isArchived == this.isArchived &&
           other.background == this.background &&
           other.state == this.state &&
+          other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.isSynced == this.isSynced &&
           other.version == this.version &&
@@ -1195,6 +1233,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
   final Value<bool> isArchived;
   final Value<String?> background;
   final Value<String> state;
+  final Value<DateTime?> createdAt;
   final Value<DateTime?> updatedAt;
   final Value<bool> isSynced;
   final Value<int?> version;
@@ -1224,6 +1263,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     this.isArchived = const Value.absent(),
     this.background = const Value.absent(),
     this.state = const Value.absent(),
+    this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.version = const Value.absent(),
@@ -1254,6 +1294,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     this.isArchived = const Value.absent(),
     this.background = const Value.absent(),
     this.state = const Value.absent(),
+    this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.version = const Value.absent(),
@@ -1285,6 +1326,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     Expression<bool>? isArchived,
     Expression<String>? background,
     Expression<String>? state,
+    Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<bool>? isSynced,
     Expression<int>? version,
@@ -1315,6 +1357,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
       if (isArchived != null) 'is_archived': isArchived,
       if (background != null) 'background': background,
       if (state != null) 'state': state,
+      if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (isSynced != null) 'is_synced': isSynced,
       if (version != null) 'version': version,
@@ -1348,6 +1391,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     Value<bool>? isArchived,
     Value<String?>? background,
     Value<String>? state,
+    Value<DateTime?>? createdAt,
     Value<DateTime?>? updatedAt,
     Value<bool>? isSynced,
     Value<int?>? version,
@@ -1378,6 +1422,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
       isArchived: isArchived ?? this.isArchived,
       background: background ?? this.background,
       state: state ?? this.state,
+      createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isSynced: isSynced ?? this.isSynced,
       version: version ?? this.version,
@@ -1425,6 +1470,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     }
     if (state.present) {
       map['state'] = Variable<String>(state.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
     }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
@@ -1504,6 +1552,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
           ..write('isArchived: $isArchived, ')
           ..write('background: $background, ')
           ..write('state: $state, ')
+          ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('isSynced: $isSynced, ')
           ..write('version: $version, ')
@@ -2348,6 +2397,28 @@ class $NoteAttachmentsTable extends NoteAttachments
     requiredDuringInsert: false,
     defaultValue: const Constant('synced'),
   );
+  static const VerificationMeta _copiedFromIdMeta = const VerificationMeta(
+    'copiedFromId',
+  );
+  @override
+  late final GeneratedColumn<String> copiedFromId = GeneratedColumn<String>(
+    'copied_from_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _copiedFromNoteIdMeta = const VerificationMeta(
+    'copiedFromNoteId',
+  );
+  @override
+  late final GeneratedColumn<String> copiedFromNoteId = GeneratedColumn<String>(
+    'copied_from_note_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _serverAttachmentIdMeta =
       const VerificationMeta('serverAttachmentId');
   @override
@@ -2393,6 +2464,8 @@ class $NoteAttachmentsTable extends NoteAttachments
     position,
     localPath,
     syncStatus,
+    copiedFromId,
+    copiedFromNoteId,
     serverAttachmentId,
     uploadedByUserId,
     createdAt,
@@ -2475,6 +2548,24 @@ class $NoteAttachmentsTable extends NoteAttachments
         syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
       );
     }
+    if (data.containsKey('copied_from_id')) {
+      context.handle(
+        _copiedFromIdMeta,
+        copiedFromId.isAcceptableOrUnknown(
+          data['copied_from_id']!,
+          _copiedFromIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('copied_from_note_id')) {
+      context.handle(
+        _copiedFromNoteIdMeta,
+        copiedFromNoteId.isAcceptableOrUnknown(
+          data['copied_from_note_id']!,
+          _copiedFromNoteIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('server_attachment_id')) {
       context.handle(
         _serverAttachmentIdMeta,
@@ -2544,6 +2635,14 @@ class $NoteAttachmentsTable extends NoteAttachments
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
       )!,
+      copiedFromId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}copied_from_id'],
+      ),
+      copiedFromNoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}copied_from_note_id'],
+      ),
       serverAttachmentId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}server_attachment_id'],
@@ -2575,6 +2674,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
   final int position;
   final String? localPath;
   final String syncStatus;
+  final String? copiedFromId;
+  final String? copiedFromNoteId;
   final String? serverAttachmentId;
   final String? uploadedByUserId;
   final DateTime createdAt;
@@ -2588,6 +2689,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     required this.position,
     this.localPath,
     required this.syncStatus,
+    this.copiedFromId,
+    this.copiedFromNoteId,
     this.serverAttachmentId,
     this.uploadedByUserId,
     required this.createdAt,
@@ -2606,6 +2709,12 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       map['local_path'] = Variable<String>(localPath);
     }
     map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || copiedFromId != null) {
+      map['copied_from_id'] = Variable<String>(copiedFromId);
+    }
+    if (!nullToAbsent || copiedFromNoteId != null) {
+      map['copied_from_note_id'] = Variable<String>(copiedFromNoteId);
+    }
     if (!nullToAbsent || serverAttachmentId != null) {
       map['server_attachment_id'] = Variable<String>(serverAttachmentId);
     }
@@ -2629,6 +2738,12 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           ? const Value.absent()
           : Value(localPath),
       syncStatus: Value(syncStatus),
+      copiedFromId: copiedFromId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(copiedFromId),
+      copiedFromNoteId: copiedFromNoteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(copiedFromNoteId),
       serverAttachmentId: serverAttachmentId == null && nullToAbsent
           ? const Value.absent()
           : Value(serverAttachmentId),
@@ -2654,6 +2769,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       position: serializer.fromJson<int>(json['position']),
       localPath: serializer.fromJson<String?>(json['localPath']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      copiedFromId: serializer.fromJson<String?>(json['copiedFromId']),
+      copiedFromNoteId: serializer.fromJson<String?>(json['copiedFromNoteId']),
       serverAttachmentId: serializer.fromJson<String?>(
         json['serverAttachmentId'],
       ),
@@ -2674,6 +2791,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       'position': serializer.toJson<int>(position),
       'localPath': serializer.toJson<String?>(localPath),
       'syncStatus': serializer.toJson<String>(syncStatus),
+      'copiedFromId': serializer.toJson<String?>(copiedFromId),
+      'copiedFromNoteId': serializer.toJson<String?>(copiedFromNoteId),
       'serverAttachmentId': serializer.toJson<String?>(serverAttachmentId),
       'uploadedByUserId': serializer.toJson<String?>(uploadedByUserId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -2690,6 +2809,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     int? position,
     Value<String?> localPath = const Value.absent(),
     String? syncStatus,
+    Value<String?> copiedFromId = const Value.absent(),
+    Value<String?> copiedFromNoteId = const Value.absent(),
     Value<String?> serverAttachmentId = const Value.absent(),
     Value<String?> uploadedByUserId = const Value.absent(),
     DateTime? createdAt,
@@ -2703,6 +2824,10 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     position: position ?? this.position,
     localPath: localPath.present ? localPath.value : this.localPath,
     syncStatus: syncStatus ?? this.syncStatus,
+    copiedFromId: copiedFromId.present ? copiedFromId.value : this.copiedFromId,
+    copiedFromNoteId: copiedFromNoteId.present
+        ? copiedFromNoteId.value
+        : this.copiedFromNoteId,
     serverAttachmentId: serverAttachmentId.present
         ? serverAttachmentId.value
         : this.serverAttachmentId,
@@ -2726,6 +2851,12 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
+      copiedFromId: data.copiedFromId.present
+          ? data.copiedFromId.value
+          : this.copiedFromId,
+      copiedFromNoteId: data.copiedFromNoteId.present
+          ? data.copiedFromNoteId.value
+          : this.copiedFromNoteId,
       serverAttachmentId: data.serverAttachmentId.present
           ? data.serverAttachmentId.value
           : this.serverAttachmentId,
@@ -2748,6 +2879,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           ..write('position: $position, ')
           ..write('localPath: $localPath, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('copiedFromId: $copiedFromId, ')
+          ..write('copiedFromNoteId: $copiedFromNoteId, ')
           ..write('serverAttachmentId: $serverAttachmentId, ')
           ..write('uploadedByUserId: $uploadedByUserId, ')
           ..write('createdAt: $createdAt')
@@ -2766,6 +2899,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     position,
     localPath,
     syncStatus,
+    copiedFromId,
+    copiedFromNoteId,
     serverAttachmentId,
     uploadedByUserId,
     createdAt,
@@ -2783,6 +2918,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           other.position == this.position &&
           other.localPath == this.localPath &&
           other.syncStatus == this.syncStatus &&
+          other.copiedFromId == this.copiedFromId &&
+          other.copiedFromNoteId == this.copiedFromNoteId &&
           other.serverAttachmentId == this.serverAttachmentId &&
           other.uploadedByUserId == this.uploadedByUserId &&
           other.createdAt == this.createdAt);
@@ -2798,6 +2935,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
   final Value<int> position;
   final Value<String?> localPath;
   final Value<String> syncStatus;
+  final Value<String?> copiedFromId;
+  final Value<String?> copiedFromNoteId;
   final Value<String?> serverAttachmentId;
   final Value<String?> uploadedByUserId;
   final Value<DateTime> createdAt;
@@ -2812,6 +2951,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     this.position = const Value.absent(),
     this.localPath = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.copiedFromId = const Value.absent(),
+    this.copiedFromNoteId = const Value.absent(),
     this.serverAttachmentId = const Value.absent(),
     this.uploadedByUserId = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2827,6 +2968,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     this.position = const Value.absent(),
     this.localPath = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.copiedFromId = const Value.absent(),
+    this.copiedFromNoteId = const Value.absent(),
     this.serverAttachmentId = const Value.absent(),
     this.uploadedByUserId = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2847,6 +2990,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     Expression<int>? position,
     Expression<String>? localPath,
     Expression<String>? syncStatus,
+    Expression<String>? copiedFromId,
+    Expression<String>? copiedFromNoteId,
     Expression<String>? serverAttachmentId,
     Expression<String>? uploadedByUserId,
     Expression<DateTime>? createdAt,
@@ -2862,6 +3007,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
       if (position != null) 'position': position,
       if (localPath != null) 'local_path': localPath,
       if (syncStatus != null) 'sync_status': syncStatus,
+      if (copiedFromId != null) 'copied_from_id': copiedFromId,
+      if (copiedFromNoteId != null) 'copied_from_note_id': copiedFromNoteId,
       if (serverAttachmentId != null)
         'server_attachment_id': serverAttachmentId,
       if (uploadedByUserId != null) 'uploaded_by_user_id': uploadedByUserId,
@@ -2880,6 +3027,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     Value<int>? position,
     Value<String?>? localPath,
     Value<String>? syncStatus,
+    Value<String?>? copiedFromId,
+    Value<String?>? copiedFromNoteId,
     Value<String?>? serverAttachmentId,
     Value<String?>? uploadedByUserId,
     Value<DateTime>? createdAt,
@@ -2895,6 +3044,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
       position: position ?? this.position,
       localPath: localPath ?? this.localPath,
       syncStatus: syncStatus ?? this.syncStatus,
+      copiedFromId: copiedFromId ?? this.copiedFromId,
+      copiedFromNoteId: copiedFromNoteId ?? this.copiedFromNoteId,
       serverAttachmentId: serverAttachmentId ?? this.serverAttachmentId,
       uploadedByUserId: uploadedByUserId ?? this.uploadedByUserId,
       createdAt: createdAt ?? this.createdAt,
@@ -2932,6 +3083,12 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
+    if (copiedFromId.present) {
+      map['copied_from_id'] = Variable<String>(copiedFromId.value);
+    }
+    if (copiedFromNoteId.present) {
+      map['copied_from_note_id'] = Variable<String>(copiedFromNoteId.value);
+    }
     if (serverAttachmentId.present) {
       map['server_attachment_id'] = Variable<String>(serverAttachmentId.value);
     }
@@ -2959,6 +3116,8 @@ class NoteAttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
           ..write('position: $position, ')
           ..write('localPath: $localPath, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('copiedFromId: $copiedFromId, ')
+          ..write('copiedFromNoteId: $copiedFromNoteId, ')
           ..write('serverAttachmentId: $serverAttachmentId, ')
           ..write('uploadedByUserId: $uploadedByUserId, ')
           ..write('createdAt: $createdAt, ')
@@ -4422,6 +4581,7 @@ typedef $$NotesTableCreateCompanionBuilder =
       Value<bool> isArchived,
       Value<String?> background,
       Value<String> state,
+      Value<DateTime?> createdAt,
       Value<DateTime?> updatedAt,
       Value<bool> isSynced,
       Value<int?> version,
@@ -4453,6 +4613,7 @@ typedef $$NotesTableUpdateCompanionBuilder =
       Value<bool> isArchived,
       Value<String?> background,
       Value<String> state,
+      Value<DateTime?> createdAt,
       Value<DateTime?> updatedAt,
       Value<bool> isSynced,
       Value<int?> version,
@@ -4516,6 +4677,11 @@ class $$NotesTableFilterComposer extends Composer<_$AppDatabase, $NotesTable> {
 
   ColumnFilters<String> get state => $composableBuilder(
     column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4664,6 +4830,11 @@ class $$NotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4799,6 +4970,9 @@ class $$NotesTableAnnotationComposer
   GeneratedColumn<String> get state =>
       $composableBuilder(column: $table.state, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
@@ -4925,6 +5099,7 @@ class $$NotesTableTableManager
                 Value<bool> isArchived = const Value.absent(),
                 Value<String?> background = const Value.absent(),
                 Value<String> state = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<int?> version = const Value.absent(),
@@ -4954,6 +5129,7 @@ class $$NotesTableTableManager
                 isArchived: isArchived,
                 background: background,
                 state: state,
+                createdAt: createdAt,
                 updatedAt: updatedAt,
                 isSynced: isSynced,
                 version: version,
@@ -4985,6 +5161,7 @@ class $$NotesTableTableManager
                 Value<bool> isArchived = const Value.absent(),
                 Value<String?> background = const Value.absent(),
                 Value<String> state = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<int?> version = const Value.absent(),
@@ -5014,6 +5191,7 @@ class $$NotesTableTableManager
                 isArchived: isArchived,
                 background: background,
                 state: state,
+                createdAt: createdAt,
                 updatedAt: updatedAt,
                 isSynced: isSynced,
                 version: version,
@@ -5479,6 +5657,8 @@ typedef $$NoteAttachmentsTableCreateCompanionBuilder =
       Value<int> position,
       Value<String?> localPath,
       Value<String> syncStatus,
+      Value<String?> copiedFromId,
+      Value<String?> copiedFromNoteId,
       Value<String?> serverAttachmentId,
       Value<String?> uploadedByUserId,
       Value<DateTime> createdAt,
@@ -5495,6 +5675,8 @@ typedef $$NoteAttachmentsTableUpdateCompanionBuilder =
       Value<int> position,
       Value<String?> localPath,
       Value<String> syncStatus,
+      Value<String?> copiedFromId,
+      Value<String?> copiedFromNoteId,
       Value<String?> serverAttachmentId,
       Value<String?> uploadedByUserId,
       Value<DateTime> createdAt,
@@ -5552,6 +5734,16 @@ class $$NoteAttachmentsTableFilterComposer
 
   ColumnFilters<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get copiedFromId => $composableBuilder(
+    column: $table.copiedFromId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get copiedFromNoteId => $composableBuilder(
+    column: $table.copiedFromNoteId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5625,6 +5817,16 @@ class $$NoteAttachmentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get copiedFromId => $composableBuilder(
+    column: $table.copiedFromId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get copiedFromNoteId => $composableBuilder(
+    column: $table.copiedFromNoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get serverAttachmentId => $composableBuilder(
     column: $table.serverAttachmentId,
     builder: (column) => ColumnOrderings(column),
@@ -5678,6 +5880,16 @@ class $$NoteAttachmentsTableAnnotationComposer
 
   GeneratedColumn<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get copiedFromId => $composableBuilder(
+    column: $table.copiedFromId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get copiedFromNoteId => $composableBuilder(
+    column: $table.copiedFromNoteId,
     builder: (column) => column,
   );
 
@@ -5737,6 +5949,8 @@ class $$NoteAttachmentsTableTableManager
                 Value<int> position = const Value.absent(),
                 Value<String?> localPath = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
+                Value<String?> copiedFromId = const Value.absent(),
+                Value<String?> copiedFromNoteId = const Value.absent(),
                 Value<String?> serverAttachmentId = const Value.absent(),
                 Value<String?> uploadedByUserId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5751,6 +5965,8 @@ class $$NoteAttachmentsTableTableManager
                 position: position,
                 localPath: localPath,
                 syncStatus: syncStatus,
+                copiedFromId: copiedFromId,
+                copiedFromNoteId: copiedFromNoteId,
                 serverAttachmentId: serverAttachmentId,
                 uploadedByUserId: uploadedByUserId,
                 createdAt: createdAt,
@@ -5767,6 +5983,8 @@ class $$NoteAttachmentsTableTableManager
                 Value<int> position = const Value.absent(),
                 Value<String?> localPath = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
+                Value<String?> copiedFromId = const Value.absent(),
+                Value<String?> copiedFromNoteId = const Value.absent(),
                 Value<String?> serverAttachmentId = const Value.absent(),
                 Value<String?> uploadedByUserId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5781,6 +5999,8 @@ class $$NoteAttachmentsTableTableManager
                 position: position,
                 localPath: localPath,
                 syncStatus: syncStatus,
+                copiedFromId: copiedFromId,
+                copiedFromNoteId: copiedFromNoteId,
                 serverAttachmentId: serverAttachmentId,
                 uploadedByUserId: uploadedByUserId,
                 createdAt: createdAt,

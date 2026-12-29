@@ -1,13 +1,15 @@
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/springs.dart';
+import '../../../../core/text_menu/text_menu_builder.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/context_extensions.dart';
 import '../../../../core/theme/tokens/anchor_tokens.dart';
 import '../../../../core/widgets/app_buttons.dart';
+import '../../../../core/widgets/app_text_magnifier.dart';
 import '../../../../core/widgets/frosted_glass.dart';
 import '../../../../core/widgets/pressable.dart';
 import '../../../../l10n/l10n.dart';
@@ -77,7 +79,7 @@ class _NotesBottomBarState extends State<NotesBottomBar> {
     final control = context.density.control;
     final compact = widget.compact && !widget.searching;
     final duration = context.motion(Spring.snappy.duration);
-    final search = Pressable(
+    Widget search(double full) => Pressable(
       style: PressStyle.button,
       onTap: widget.searching ? null : widget.onStartSearch,
       isButton: !widget.searching,
@@ -87,7 +89,6 @@ class _NotesBottomBarState extends State<NotesBottomBar> {
           height: control,
           child: LayoutBuilder(
             builder: (context, box) {
-              final full = _fieldWidth(context);
               final open = full <= control
                   ? 1.0
                   : ((box.maxWidth - control) / (full - control)).clamp(
@@ -121,6 +122,9 @@ class _NotesBottomBarState extends State<NotesBottomBar> {
                               ? TextField(
                                   controller: _text,
                                   focusNode: _focus,
+                                  contextMenuBuilder: textMenuBuilder,
+                                  magnifierConfiguration:
+                                      AppTextMagnifier.configuration,
                                   onChanged: widget.onQuery,
                                   textInputAction: TextInputAction.search,
                                   onSubmitted: (_) => _focus.unfocus(),
@@ -167,59 +171,64 @@ class _NotesBottomBarState extends State<NotesBottomBar> {
       ),
     );
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: AnimatedContainer(
-            duration: duration,
-            curve: Spring.snappy.curve,
-            width: compact ? control : _fieldWidth(context),
-            child: search,
-          ),
-        ),
-        if (widget.searching)
-          Pressable(
-            style: PressStyle.button,
-            onTap: widget.onCancel,
-            child: FrostedGlass(
-              child: Container(
-                height: control,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                alignment: Alignment.center,
-                child: Center(
-                  child: Text(
-                    context.l10n.commonCancel,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: AppTypography.row.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colors.appText,
+    return LayoutBuilder(
+      builder: (context, bar) {
+        final full = _fieldWidth(context, bar.maxWidth);
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: AnimatedContainer(
+                duration: duration,
+                curve: Spring.snappy.curve,
+                width: compact ? control : full,
+                child: search(full),
+              ),
+            ),
+            if (widget.searching)
+              Pressable(
+                style: PressStyle.button,
+                onTap: widget.onCancel,
+                child: FrostedGlass(
+                  child: Container(
+                    height: control,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    alignment: Alignment.center,
+                    child: Center(
+                      child: Text(
+                        context.l10n.commonCancel,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        style: AppTypography.row.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.appText,
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              )
+            else if (widget.onNewNote != null)
+              Pressable(
+                style: PressStyle.bottomBar,
+                onTap: widget.onNewNote,
+                semanticLabel: context.l10n.noteNew,
+                child: Container(
+                  key: widget.newNoteKey,
+                  width: control,
+                  height: control,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.appInverse,
+                    boxShadow: colors.shadowFab,
+                  ),
+                  child: const NewNoteIcon(),
+                ),
               ),
-            ),
-          )
-        else if (widget.onNewNote != null)
-          Pressable(
-            style: PressStyle.bottomBar,
-            onTap: widget.onNewNote,
-            semanticLabel: context.l10n.noteNew,
-            child: Container(
-              key: widget.newNoteKey,
-              width: control,
-              height: control,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.appInverse,
-                boxShadow: colors.shadowFab,
-              ),
-              child: const NewNoteIcon(),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -238,11 +247,10 @@ class _NotesBottomBarState extends State<NotesBottomBar> {
     return width;
   }
 
-  double _fieldWidth(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width - 28;
-    if (widget.searching) return width - 10 - _cancelWidth(context);
-    if (widget.onNewNote == null) return width;
-    return width - 10 - (context.density.control + 6);
+  double _fieldWidth(BuildContext context, double barWidth) {
+    if (widget.searching) return barWidth - 6 - _cancelWidth(context);
+    if (widget.onNewNote == null) return barWidth;
+    return barWidth - 12 - context.density.control;
   }
 }
 

@@ -1,8 +1,8 @@
 import 'package:anchor/core/theme/app_theme.dart';
 import 'package:anchor/core/widgets/app_buttons.dart';
 import 'package:anchor/features/notes/presentation/editor/link_edit_sheet.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   late List<(String, String)> submitted;
@@ -48,6 +48,37 @@ void main() {
   AppButton button(WidgetTester tester, String label) => tester.widget(
     find.byWidgetPredicate((w) => w is AppButton && w.label == label),
   );
+
+  testWidgets('the words field takes focus as the sheet starts to rise', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => LinkEditSheet.show(
+                  context,
+                  initialText: '',
+                  initialUrl: '',
+                  onSubmit: (_, _) {},
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.widget<TextField>(field('Text')).focusNode!.hasFocus, isTrue);
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('Add link stays off until the address looks like one', (
     tester,

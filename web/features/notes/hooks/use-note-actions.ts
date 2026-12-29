@@ -1,12 +1,15 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { canGoBackInApp } from "@/lib/app-history";
+import { newId } from "@/lib/id";
 import {
   archiveNote,
+  copyNote,
   deleteNote,
   permanentDeleteNote,
   restoreNote,
@@ -20,17 +23,24 @@ export function useNoteActions({
   note,
   isOwner,
   save,
+  flushEdits,
   refetchNote,
   setIsArchived,
+  keepOnLeave,
 }: {
   noteId: string;
   note: Note | null;
   isOwner: boolean;
   save: () => void;
+  flushEdits: () => Promise<void>;
   refetchNote: () => Promise<unknown>;
   setIsArchived: (isArchived: boolean) => void;
+  /** Keeps a blank new note that is archived or trashed. */
+  keepOnLeave: () => void;
 }) {
+  const t = useTranslations();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const refreshLists = useRefreshNotes();
   const [confirmPermanentDelete, setConfirmPermanentDelete] = useState(false);
   const [confirmLeaveShare, setConfirmLeaveShare] = useState(false);
@@ -47,6 +57,7 @@ export function useNoteActions({
     } else router.back();
   };
   const leave = () => {
+    keepOnLeave();
     save();
     goBack();
   };
@@ -56,15 +67,15 @@ export function useNoteActions({
     onSuccess: () => {
       refreshLists();
       leave();
-      toast.success("Note archived", {
+      toast.success(t("notesArchived"), {
         undo: () =>
           unarchiveNote(noteId).then(refreshLists, () =>
-            toast.error("Couldn’t undo that"),
+            toast.error(t("notesUndoFailed")),
           ),
       });
     },
     onError: () =>
-      toast.error("Couldn’t archive note", {
+      toast.error(t("notesArchiveFailed", { count: 1 }), {
         retry: () => archiveMutation.mutate(),
       }),
   });
@@ -75,10 +86,10 @@ export function useNoteActions({
       refreshLists();
       setIsArchived(false);
       await refetchNote();
-      toast.success("Note unarchived", {
+      toast.success(t("archiveUnarchived", { count: 1 }), {
         undo: async () => {
           await archiveNote(noteId).catch(() =>
-            toast.error("Couldn’t undo that"),
+            toast.error(t("notesUndoFailed")),
           );
           setIsArchived(true);
           refreshLists();
@@ -87,8 +98,33 @@ export function useNoteActions({
       });
     },
     onError: () =>
-      toast.error("Couldn’t unarchive note", {
+      toast.error(t("notesUnarchiveFailed", { count: 1 }), {
         retry: () => unarchiveMutation.mutate(),
+      }),
+  });
+
+  const copyMutation = useMutation({
+    mutationFn: async (copyId: string) => {
+      await flushEdits();
+      return copyNote(noteId, copyId);
+    },
+    onSuccess: (copy) => {
+      queryClient.setQueryData(["notes", copy.id], copy);
+      refreshLists();
+      router.replace(`/notes/${copy.id}`);
+      toast.success(t("noteCopyMade"), {
+        undo: async () => {
+          if (window.location.pathname === `/notes/${copy.id}`)
+            router.replace(`/notes/${noteId}`);
+          await permanentDeleteNote(copy.id).then(refreshLists, () =>
+            toast.error(t("notesUndoFailed")),
+          );
+        },
+      });
+    },
+    onError: (_error, copyId) =>
+      toast.error(t("noteCopyFailed"), {
+        retry: () => copyMutation.mutate(copyId),
       }),
   });
 
@@ -99,17 +135,17 @@ export function useNoteActions({
       setConfirmLeaveShare(false);
       leave();
       if (isOwner)
-        toast.success("Note moved to trash", {
+        toast.success(t("notesMovedToTrash"), {
           undo: () =>
             restoreNote(noteId).then(refreshLists, () =>
-              toast.error("Couldn’t undo that"),
+              toast.error(t("notesUndoFailed")),
             ),
         });
-      else toast.success("Note removed from your notes");
+      else toast.success(t("notesRemoved"));
     },
     onError: () =>
       toast.error(
-        isOwner ? "Couldn’t move note to trash" : "Couldn’t remove note",
+        isOwner ? t("notesMoveToTrashFailed") : t("notesRemoveFailed"),
         {
           retry: () => trashMutation.mutate(),
         },
@@ -122,10 +158,10 @@ export function useNoteActions({
       const trashedAt = note?.stateChangedAt;
       refreshLists();
       await refetchNote();
-      toast.success("Note restored", {
+      toast.success(t("trashRestored", { count: 1 }), {
         undo: async () => {
           await deleteNote(noteId, trashedAt).catch(() =>
-            toast.error("Couldn’t undo that"),
+            toast.error(t("notesUndoFailed")),
           );
           refreshLists();
           refetchNote();
@@ -133,7 +169,7 @@ export function useNoteActions({
       });
     },
     onError: () =>
-      toast.error("Couldn’t restore note", {
+      toast.error(t("trashRestoreFailed", { count: 1 }), {
         retry: () => restoreMutation.mutate(),
       }),
   });
@@ -144,16 +180,19 @@ export function useNoteActions({
       refreshLists();
       setConfirmPermanentDelete(false);
       goBack();
-      toast.success("Note permanently deleted");
+      toast.success(t("trashDeleted", { count: 1 }));
     },
     onError: () =>
-      toast.error("Couldn’t delete note", {
+      toast.error(t("trashDeleteFailed", { count: 1 }), {
         retry: () => permanentDeleteMutation.mutate(),
       }),
   });
 
   return {
     goBack,
+    copy: () => {
+      if (!copyMutation.isPending) copyMutation.mutate(newId());
+    },
     archive: () => archiveMutation.mutate(),
     unarchive: () => unarchiveMutation.mutate(),
     trash: () =>

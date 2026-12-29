@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/haptics.dart';
+import '../../../../core/theme/context_extensions.dart';
 import '../../../../core/theme/tokens/anchor_tokens.dart';
 import '../../../../l10n/l10n.dart';
 import 'editor_palette.dart';
@@ -68,10 +69,12 @@ class _EditorToolbarState extends State<EditorToolbar> {
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AnchorTokens.space8,
-            vertical: EditorToolbar._padding,
-          ),
+          padding:
+              const EdgeInsets.symmetric(
+                horizontal: AnchorTokens.space8,
+                vertical: EditorToolbar._padding,
+              ) +
+              context.safeSides,
           child: LayoutBuilder(
             builder: (context, box) {
               final slot = (box.maxWidth / 8).clamp(
@@ -99,6 +102,7 @@ class _EditorToolbarState extends State<EditorToolbar> {
                   isDisabled: model.disabledTools.contains(tool),
                   width: slot,
                   popsIn: popsIn,
+                  rowsAbove: model.hasLineStyles ? 1 : 0,
                   onPressed: () => _press(tool),
                 );
               }
@@ -140,6 +144,7 @@ bool _isToggle(EditorTool tool) => switch (tool) {
   EditorTool.italic ||
   EditorTool.underline ||
   EditorTool.strikethrough ||
+  EditorTool.code ||
   EditorTool.highlight => true,
   _ => tool.highlightName != null,
 };

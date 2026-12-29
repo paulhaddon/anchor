@@ -127,14 +127,18 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.47.9
-          cache: true
+        uses: ./.github/actions/setup-flutter
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Check generated translations
+        run: |
+          flutter gen-l10n
+          git diff --exit-code -- lib/l10n || {
+            echo "::error::lib/l10n is out of date. Run flutter gen-l10n and commit the result."
+            exit 1
+          }
 
       - name: Analyze
         run: flutter analyze
@@ -142,15 +146,22 @@ jobs:
       - name: Test
         run: flutter test
 
+  translations:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Check translations and TRANSLATIONS.md
+        run: node i18n/status.mjs --check
+
   docker:
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/docker-build.yml
-    with:
-      push: false
-      tags: |
-        type=ref,event=branch
-        type=ref,event=pr
-        type=sha,prefix=
-        type=raw,value=latest,enable={{is_default_branch}}

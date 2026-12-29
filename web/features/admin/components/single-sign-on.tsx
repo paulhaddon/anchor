@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import * as React from "react";
 import { useShellStore } from "@/components/layout/shell-store";
 import { Button } from "@/components/ui/button";
@@ -31,13 +32,26 @@ type OidcForm = Required<
     | "issuerUrl"
     | "clientId"
     | "disableInternalAuth"
+    | "syncSignOut"
   >
 > & {
   clientSecret: string;
   clearSecret: boolean;
 };
 
+const code = (chunks: React.ReactNode) => <code>{chunks}</code>;
+
+const urlCode = (chunks: React.ReactNode) => (
+  <code className="rounded-[5px] bg-foreground/7 px-1.25 py-px font-mono text-foreground text-small">
+    {chunks}
+  </code>
+);
+
+/** The phone app's redirect URI. */
+const PHONE_REDIRECT_URL = "anchor://oidc/callback";
+
 export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
+  const t = useTranslations();
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({
     queryKey: adminKeys.oidc,
@@ -54,6 +68,7 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
             issuerUrl: settings.issuerUrl ?? "",
             clientId: settings.clientId ?? "",
             disableInternalAuth: settings.disableInternalAuth,
+            syncSignOut: settings.syncSignOut,
             clientSecret: "",
             clearSecret: false,
           }
@@ -65,13 +80,7 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
     issuer?: string;
     client?: string;
   }>({});
-  const [copied, setCopied] = React.useState(false);
   React.useEffect(() => setForm(saved), [saved]);
-  React.useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1500);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
 
   const dirty =
     !!form &&
@@ -93,10 +102,10 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
     onSuccess: (updated) => {
       queryClient.setQueryData(adminKeys.oidc, updated);
       queryClient.invalidateQueries({ queryKey: ["oidc-config"] });
-      toast.success("Single sign-on settings saved");
+      toast.success(t("adminSsoSaved"));
     },
     onError: (_, dto) =>
-      toast.error("Couldn’t save single sign-on", {
+      toast.error(t("adminSsoSaveFailed"), {
         retry: () => save.mutate(dto),
       }),
   });
@@ -104,9 +113,9 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
   if ((settingsQuery.isError && !settings) || settingsRetry.isRetrying)
     return (
       <section className="grid gap-2.5">
-        <h2 className="m-0 px-1 text-title">Single sign-on</h2>
+        <h2 className="m-0 px-1 text-title">{t("adminSingleSignOn")}</h2>
         <LoadFailedRow
-          message="Couldn’t load the single sign-on settings."
+          message={t("adminSsoLoadFailed")}
           onRetry={settingsRetry.retry}
           isRetrying={settingsRetry.isRetrying}
         />
@@ -123,17 +132,17 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
   const locked = settings.isLocked;
   const updateForm = (patch: Partial<OidcForm>) =>
     setForm((prev) => (prev ? { ...prev, ...patch } : prev));
-  const providerName = form.providerName.trim() || "your provider";
+  const provider = form.providerName.trim();
   const hasSecret = settings.hasClientSecret && !form.clearSecret;
 
   const submit = () => {
     const fieldErrors: typeof errors = {};
     if (form.enabled && !form.issuerUrl.trim())
-      fieldErrors.issuer = "Enter the issuer URL.";
+      fieldErrors.issuer = t("adminSsoIssuerMissing");
     else if (form.enabled && !/^https?:\/\/\S+$/i.test(form.issuerUrl.trim()))
-      fieldErrors.issuer = "Enter a full URL, like https://auth.example.com.";
+      fieldErrors.issuer = t("adminSsoIssuerInvalid");
     if (form.enabled && !form.clientId.trim())
-      fieldErrors.client = "Enter the client ID.";
+      fieldErrors.client = t("adminSsoClientIdMissing");
     setErrors(fieldErrors);
     if (fieldErrors.issuer || fieldErrors.client) return;
     const dto: UpdateOidcSettingsDto = {
@@ -142,6 +151,7 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
       issuerUrl: form.issuerUrl.trim(),
       clientId: form.clientId.trim(),
       disableInternalAuth: form.disableInternalAuth,
+      syncSignOut: form.syncSignOut,
     };
     if (form.clientSecret.trim()) dto.clientSecret = form.clientSecret.trim();
     else if (form.clearSecret) dto.clearClientSecret = true;
@@ -151,14 +161,17 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
   return (
     <section className="grid gap-2.5">
       <SectionHeader
-        title="Single sign-on"
-        description="Let people sign in with your identity provider, like Pocket ID or Authelia (OIDC)."
+        title={t("adminSingleSignOn")}
+        description={t("adminSsoHelp")}
       />
       {locked && (
         <LockNote>
-          Set by <code>OIDC_ENABLED</code>, <code>OIDC_ISSUER_URL</code> and{" "}
-          <code>OIDC_CLIENT_ID</code> on the server. Remove them there to change
-          these here.
+          {t.rich("adminSsoLocked", {
+            enabled: "OIDC_ENABLED",
+            issuer: "OIDC_ISSUER_URL",
+            client: "OIDC_CLIENT_ID",
+            code,
+          })}
         </LockNote>
       )}
       <div
@@ -168,10 +181,12 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
         <Row>
           <div className="grid min-w-50 flex-1 gap-0.5">
             <label htmlFor="oidc-on" className="font-semibold text-ui">
-              Sign in with a provider
+              {t("adminSsoToggle")}
             </label>
             <span className="text-meta text-muted-foreground">
-              Adds a “Continue with {providerName}” button to the sign-in page.
+              {provider
+                ? t("adminSsoButtonHelp", { provider })
+                : t("adminSsoButtonHelpUnnamed")}
             </span>
           </div>
           <Switch
@@ -186,8 +201,8 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
             <Row className="grid gap-3.5">
               <div className="grid grid-cols-2 items-start gap-3.5 max-md:grid-cols-1">
                 <Field
-                  label="Provider name"
-                  help="Shown on the sign-in button."
+                  label={t("adminSsoProviderName")}
+                  help={t("adminSsoProviderNameHelp")}
                 >
                   <Input
                     value={form.providerName}
@@ -197,7 +212,7 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
                     }
                   />
                 </Field>
-                <Field label="Issuer URL" error={errors.issuer}>
+                <Field label={t("adminSsoIssuerUrl")} error={errors.issuer}>
                   <Input
                     value={form.issuerUrl}
                     readOnly={locked}
@@ -211,7 +226,7 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
                 </Field>
               </div>
               <div className="grid grid-cols-2 items-start gap-3.5 max-md:grid-cols-1">
-                <Field label="Client ID" error={errors.client}>
+                <Field label={t("adminSsoClientId")} error={errors.client}>
                   <Input
                     value={form.clientId}
                     readOnly={locked}
@@ -223,26 +238,30 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
                 </Field>
                 {locked ? (
                   <Field
-                    label="Client secret"
-                    aside="Optional"
-                    help="Set on the server."
+                    label={t("adminSsoClientSecret")}
+                    aside={t("adminSsoOptional")}
+                    help={t("adminSsoSecretOnServer")}
                   >
                     <Input
                       readOnly
                       value=""
-                      placeholder={settings.hasClientSecret ? "Saved" : "None"}
+                      placeholder={
+                        settings.hasClientSecret
+                          ? t("adminSsoSecretSaved")
+                          : t("adminSsoSecretNone")
+                      }
                     />
                   </Field>
                 ) : hasSecret ? (
                   <Field
-                    label="Client secret"
-                    aside="Optional"
-                    help="The saved secret is never shown."
+                    label={t("adminSsoClientSecret")}
+                    aside={t("adminSsoOptional")}
+                    help={t("adminSsoSecretHidden")}
                   >
                     <Input
                       type="password"
                       value={form.clientSecret}
-                      placeholder="Saved. Type a new one to replace it."
+                      placeholder={t("adminSsoSecretReplace")}
                       onChange={(e) =>
                         updateForm({ clientSecret: e.target.value })
                       }
@@ -252,20 +271,20 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
                             updateForm({ clientSecret: "", clearSecret: true })
                           }
                         >
-                          Clear
+                          {t("adminSsoSecretClear")}
                         </InputButton>
                       }
                     />
                   </Field>
                 ) : (
                   <Field
-                    label="Client secret"
-                    aside="Optional"
-                    help="The Anchor phone app needs a public client, so leave this empty if people sign in from their phones."
+                    label={t("adminSsoClientSecret")}
+                    aside={t("adminSsoOptional")}
+                    help={t("adminSsoSecretHelp")}
                   >
                     <PasswordInput
                       value={form.clientSecret}
-                      placeholder="Leave empty for the phone app"
+                      placeholder={t("adminSsoSecretPlaceholder")}
                       onChange={(e) =>
                         updateForm({ clientSecret: e.target.value })
                       }
@@ -277,10 +296,12 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
             <Row>
               <div className="grid min-w-50 flex-1 gap-0.5">
                 <label htmlFor="oidc-only" className="font-semibold text-ui">
-                  Only sign in with {providerName}
+                  {provider
+                    ? t("adminSsoOnly", { provider })
+                    : t("adminSsoOnlyUnnamed")}
                 </label>
                 <span className="text-meta text-muted-foreground">
-                  Turns off sign-in and sign-up with email and password.
+                  {t("adminSsoOnlyHelp")}
                 </span>
               </div>
               <Switch
@@ -292,36 +313,52 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
                 }
               />
             </Row>
-            <Row className="block">
-              <div className="grid gap-1.5 rounded-lg bg-muted px-3.5 py-3">
-                <b className="font-semibold text-meta">Callback URL</b>
-                <Input
-                  readOnly
-                  mono
-                  aria-label="Callback URL"
-                  value={settings.callbackUrl}
-                  boxClassName="bg-card"
-                  end={
-                    <InputButton
-                      onClick={() =>
-                        copyText(settings.callbackUrl).then(
-                          () => setCopied(true),
-                          () => toast.error("Couldn’t copy the address"),
-                        )
-                      }
-                    >
-                      {copied ? "Copied" : "Copy"}
-                    </InputButton>
-                  }
-                />
-                <FieldDescription>
-                  Add this as the redirect URL in {providerName}. It’s based on{" "}
-                  <code className="rounded-[5px] bg-foreground/7 px-1.25 py-px font-mono text-foreground text-small">
-                    APP_URL
-                  </code>
-                  .
-                </FieldDescription>
+            <Row>
+              <div className="grid min-w-50 flex-1 gap-0.5">
+                <label
+                  htmlFor="oidc-sign-out"
+                  className="font-semibold text-ui"
+                >
+                  {provider
+                    ? t("adminSsoSignOut", { provider })
+                    : t("adminSsoSignOutUnnamed")}
+                </label>
+                <span className="text-meta text-muted-foreground">
+                  {t("adminSsoSignOutHelp")}
+                </span>
               </div>
+              <Switch
+                id="oidc-sign-out"
+                checked={form.syncSignOut}
+                disabled={locked}
+                onCheckedChange={(syncSignOut) => updateForm({ syncSignOut })}
+              />
+            </Row>
+            <Row className="grid gap-2.5">
+              <CopyableUrl
+                label={t("adminSsoCallbackUrl")}
+                value={settings.callbackUrl}
+              >
+                {t.rich(
+                  provider
+                    ? "adminSsoCallbackHelp"
+                    : "adminSsoCallbackHelpUnnamed",
+                  { provider, variable: "APP_URL", code: urlCode },
+                )}
+              </CopyableUrl>
+              {form.syncSignOut && (
+                <CopyableUrl
+                  label={t("adminSsoLogoutUrl")}
+                  value={settings.backChannelLogoutUrl}
+                >
+                  {t.rich(
+                    provider
+                      ? "adminSsoLogoutHelp"
+                      : "adminSsoLogoutHelpUnnamed",
+                    { provider, phoneUrl: PHONE_REDIRECT_URL, code: urlCode },
+                  )}
+                </CopyableUrl>
+              )}
             </Row>
           </>
         )}
@@ -341,9 +378,7 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
               : "animate-rise-in",
           )}
         >
-          <span className="flex-1">
-            You have unsaved changes to single sign-on.
-          </span>
+          <span className="flex-1">{t("adminSsoUnsaved")}</span>
           <Button
             variant="quiet"
             size="sm"
@@ -353,18 +388,62 @@ export function SingleSignOn({ isHidden = false }: { isHidden?: boolean }) {
               setErrors({});
             }}
           >
-            Discard
+            {t("adminSsoDiscard")}
           </Button>
           <Button
             size="sm"
             className="bg-inverse-foreground bg-none text-inverse shadow-none hover:bg-inverse-foreground/90"
             onClick={submit}
-            busy={save.isPending && "Saving…"}
+            busy={save.isPending && t("uiSaving")}
           >
-            Save
+            {t("commonSave")}
           </Button>
         </div>
       )}
     </section>
+  );
+}
+
+function CopyableUrl({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children: React.ReactNode;
+}) {
+  const t = useTranslations();
+  const [copied, setCopied] = React.useState(false);
+  React.useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  return (
+    <div className="grid gap-1.5 rounded-lg bg-muted px-3.5 py-3">
+      <b className="font-semibold text-meta">{label}</b>
+      <Input
+        readOnly
+        mono
+        aria-label={label}
+        value={value}
+        boxClassName="bg-card"
+        end={
+          <InputButton
+            onClick={() =>
+              copyText(value).then(
+                () => setCopied(true),
+                () => toast.error(t("adminSsoCopyFailed")),
+              )
+            }
+          >
+            {copied ? t("commonCopied") : t("commonCopy")}
+          </InputButton>
+        }
+      />
+      <FieldDescription>{children}</FieldDescription>
+    </div>
   );
 }

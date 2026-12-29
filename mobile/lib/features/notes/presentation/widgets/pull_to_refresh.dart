@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../../../core/motion/haptics.dart';
 import '../../../../core/motion/springs.dart';
@@ -74,10 +74,13 @@ class _PullToRefreshState extends State<PullToRefresh> {
           _isArmed = armed;
           if (mode == RefreshIndicatorMode.armed) Haptics.light();
         }
-        return _PullIndicator(
-          pulled: pulled,
-          mode: mode,
-          announcement: _announcement,
+        return Padding(
+          padding: context.safeSides,
+          child: _PullIndicator(
+            pulled: pulled,
+            mode: mode,
+            announcement: _announcement,
+          ),
         );
       },
     );

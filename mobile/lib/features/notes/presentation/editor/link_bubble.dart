@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/pop_in.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -37,10 +37,12 @@ class LinkBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.anchor;
     final width = MediaQuery.sizeOf(context).width;
+    final sides = context.safeSides;
     final top = MediaQuery.paddingOf(context).top + PageBar.heightOf(context);
     final above = link.rect.top - 100 > top;
+    final minLeft = 16 + sides.left;
     final left = (link.rect.left - 8)
-        .clamp(16.0, math.max(16.0, width - 316))
+        .clamp(minLeft, math.max(minLeft, width - sides.right - 316))
         .toDouble();
     Widget action(
       IconData icon,

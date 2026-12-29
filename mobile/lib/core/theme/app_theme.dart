@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../motion/page_transitions.dart';
 import 'anchor_density.dart';
@@ -126,6 +126,24 @@ abstract final class AppTheme {
       iconTheme: IconThemeData(
         color: colors.appText,
         size: AnchorTokens.sizeIconLarge,
+      ),
+      // Ink with light text, like the web's tooltip.
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: colors.appInverse,
+          borderRadius: BorderRadius.circular(AnchorTokens.radiusFloating),
+          boxShadow: colors.shadowFloating,
+        ),
+        textStyle: AppTypography.footnote.copyWith(
+          color: colors.appOnInverse,
+          fontWeight: FontWeight.w500,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AnchorTokens.space12,
+          vertical: AnchorTokens.space8,
+        ),
+        margin: const EdgeInsets.symmetric(horizontal: AnchorTokens.space16),
+        exitDuration: AnchorTokens.motionDurationExit,
       ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: colors.accentStrong,

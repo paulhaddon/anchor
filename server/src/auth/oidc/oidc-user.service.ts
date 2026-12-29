@@ -10,6 +10,8 @@ import type { OidcUserClaims } from './oidc.types';
 import { OIDC_USER_SELECT, CONTENT_TYPE_EXT_MAP } from './oidc.constants';
 import { StorageConfig } from '../../config/configuration';
 import { PUBLIC_PROFILES_PREFIX } from '../../config/storage.constants';
+import { coded } from '../../common/errors/coded';
+import { ErrorCode } from '../../common/errors/error-code';
 
 @Injectable()
 export class OidcUserService {
@@ -21,9 +23,16 @@ export class OidcUserService {
     private readonly storageConfig: ConfigType<typeof StorageConfig>,
   ) {}
 
+  async findIdBySubject(subject: string): Promise<string | undefined> {
+    const user = await this.prisma.user.findUnique({
+      where: { oidcSubject: subject },
+      select: { id: true },
+    });
+    return user?.id;
+  }
+
   /**
    * Find or create user based on OIDC claims.
-   * Automatically links accounts when email matches (no existing OIDC link).
    */
   async findOrCreateUser(claims: OidcUserClaims) {
     try {
@@ -64,8 +73,11 @@ export class OidcUserService {
               existingByEmail.oidcSubject != null &&
               existingByEmail.oidcSubject !== claims.subject
             ) {
-              throw new ConflictException(
-                'This email is already linked to a different sign-in account.',
+              throw coded(
+                new ConflictException(
+                  'This email is already linked to a different sign-in account.',
+                ),
+                ErrorCode.EMAIL_LINKED_ELSEWHERE,
               );
             }
             const updateData: {
@@ -76,6 +88,14 @@ export class OidcUserService {
               name: claims.name,
             };
             if (!existingByEmail.oidcSubject) {
+              if (!claims.emailVerified) {
+                throw coded(
+                  new ConflictException(
+                    'The provider has not verified this email, so it can’t be linked to the existing account.',
+                  ),
+                  ErrorCode.OIDC_EMAIL_UNVERIFIED,
+                );
+              }
               updateData.oidcSubject = claims.subject;
               this.logger.log(
                 `Linked OIDC subject to existing user: ${claims.email}`,

@@ -1,6 +1,7 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,14 +26,19 @@ const AUTO_COLUMN = 780;
 function MarginRoller({
   id,
   label,
+  lessLabel,
+  moreLabel,
   value,
   onChange,
 }: {
   id: string;
   label: string;
+  lessLabel: string;
+  moreLabel: string;
   value: NoteMargin;
   onChange: (value: NoteMargin) => void;
 }) {
+  const t = useTranslations();
   // What is being typed, until the field is left or Enter is pressed.
   const [draft, setDraft] = React.useState<string | null>(null);
   const commit = () => {
@@ -56,7 +62,7 @@ function MarginRoller({
         type="button"
         variant="secondary"
         size="sm"
-        aria-label={`Decrease ${label.toLowerCase()} margin`}
+        aria-label={lessLabel}
         disabled={value !== null && value <= MARGIN_MIN}
         onClick={() => step(-1)}
       >
@@ -69,7 +75,7 @@ function MarginRoller({
         min={MARGIN_MIN}
         max={MARGIN_MAX}
         step={MARGIN_STEP}
-        placeholder="Auto"
+        placeholder={t("settingsMarginAuto")}
         value={draft ?? value ?? ""}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
@@ -82,7 +88,7 @@ function MarginRoller({
         type="button"
         variant="secondary"
         size="sm"
-        aria-label={`Increase ${label.toLowerCase()} margin`}
+        aria-label={moreLabel}
         disabled={value !== null && value >= MARGIN_MAX}
         onClick={() => step(1)}
       >
@@ -96,13 +102,14 @@ function MarginRoller({
         disabled={value === null}
         onClick={() => onChange(null)}
       >
-        Auto
+        {t("settingsMarginAuto")}
       </Button>
     </div>
   );
 }
 
 export function MarginsSection() {
+  const t = useTranslations();
   const { marginLeft, marginRight } = usePreferencesStore(
     (state) => state.editor,
   );
@@ -111,18 +118,20 @@ export function MarginsSection() {
   );
   const [saveStatus, setSaveStatus] = useSaveStatus();
   return (
-    <Section id="margins" title="Margins">
+    <Section id="margins" title={t("settingsMargins")}>
       <Row>
         <RowText
-          title="Note margins"
-          text="The space between the edge of the window and the note, on wide screens. Auto keeps the note centred."
+          title={t("settingsNoteMargins")}
+          text={t("settingsNoteMarginsHelp")}
           saved={<SaveStatus state={saveStatus} />}
         />
       </Row>
       <Row className="grid justify-items-start gap-3">
         <MarginRoller
           id="margin-left"
-          label="Left"
+          label={t("settingsMarginLeft")}
+          lessLabel={t("settingsMarginLeftLess")}
+          moreLabel={t("settingsMarginLeftMore")}
           value={marginLeft}
           onChange={(value) => {
             setEditorPreference("marginLeft", value);
@@ -131,7 +140,9 @@ export function MarginsSection() {
         />
         <MarginRoller
           id="margin-right"
-          label="Right"
+          label={t("settingsMarginRight")}
+          lessLabel={t("settingsMarginRightLess")}
+          moreLabel={t("settingsMarginRightMore")}
           value={marginRight}
           onChange={(value) => {
             setEditorPreference("marginRight", value);

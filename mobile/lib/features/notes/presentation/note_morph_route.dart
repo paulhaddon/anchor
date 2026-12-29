@@ -2,11 +2,11 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show PaintingContextCallback, ScrollDirection;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/haptics.dart';
 import '../../../core/motion/springs.dart';
@@ -60,8 +60,12 @@ class NoteMorphRoute extends PageRoute<void> {
 
   bool _wasNew = false;
 
-  /// Set by the note: whether a new note is still blank.
+  /// Set by the note: whether a note new on this visit holds nothing, so it
+  /// closes into the New note button.
   bool Function()? isBlank;
+
+  /// Decided as the note opens and as it closes.
+  bool _closesAsBlank = false;
 
   double _closeFrom = 1;
 
@@ -89,20 +93,17 @@ class NoteMorphRoute extends PageRoute<void> {
 
   void _aimAt(Rect? origin, {bool isCard = true}) {
     _origin = origin;
-    _isOriginRound = isCard && noteId.value == null;
+    _isOriginRound = isCard && _closesAsBlank;
     _isOriginCard = isCard;
   }
 
   double get _originRadius =>
       _isOriginRound ? _origin!.shortestSide / 2 : AnchorTokens.radiusCard;
 
-  bool get _isBlankNew =>
-      _wasNew && noteId.value == null && (isBlank?.call() ?? true);
-
   Rect? _target() {
+    if (_closesAsBlank) return CardRegistry.newNoteRect();
     final id = noteId.value;
-    if (id != null) return CardRegistry.rectOf(id);
-    return _isBlankNew ? CardRegistry.newNoteRect() : null;
+    return id == null ? null : CardRegistry.rectOf(id);
   }
 
   bool _isOnScreen(Rect? rect, Size screen) =>
@@ -138,6 +139,18 @@ class NoteMorphRoute extends PageRoute<void> {
   static const double _onScreenMargin = 40;
 
   static const Duration _cardWait = Duration(milliseconds: 300);
+
+  static const double _touchableAt = 0.9;
+
+  void _finishOpening() {
+    final controller = this.controller!;
+    if (controller.status != AnimationStatus.forward) return;
+    controller.animateTo(
+      1,
+      duration: const Duration(milliseconds: 80),
+      curve: Curves.easeOut,
+    );
+  }
 
   void _closeOnceCardIsIn() {
     final waited = Stopwatch()..start();
@@ -200,6 +213,7 @@ class NoteMorphRoute extends PageRoute<void> {
   @override
   TickerFuture didPush() {
     _wasNew = noteId.value == null;
+    _closesAsBlank = _wasNew;
     _aimAt(_target());
     // Hide the card only once the note is drawn over it.
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -211,6 +225,7 @@ class NoteMorphRoute extends PageRoute<void> {
 
   @override
   bool didPop(void result) {
+    _closesAsBlank = _wasNew && (isBlank?.call() ?? noteId.value == null);
     _isCloseTargetSet = false;
     _closeFrom = 1;
     _setCardHidden(true);
@@ -314,6 +329,11 @@ class _NoteMorphState extends State<_NoteMorph>
     _settle.addListener(
       () => setState(() => _pull = _settle.value.clamp(0.0, 1.0)),
     );
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (widget.animation.status == AnimationStatus.forward) _snapshot.clear();
   }
 
   @override
@@ -456,9 +476,12 @@ class _NoteMorphState extends State<_NoteMorph>
     final full = Offset.zero & size;
     final reduce = context.isMotionReduced;
     final isCupertino = context.isCupertino;
-    final page = NotificationListener<ScrollNotification>(
-      onNotification: _onScroll,
-      child: widget.child,
+    final page = Listener(
+      onPointerDown: (_) => _route._finishOpening(),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: widget.child,
+      ),
     );
 
     final morph = AnimatedBuilder(
@@ -498,11 +521,12 @@ class _NoteMorphState extends State<_NoteMorph>
         final scale = rect.width / size.width;
         final shown = ((progress - 0.25) / 0.55).clamp(0.0, 1.0);
         final contentOpacity = (1 - progress / 0.4).clamp(0.0, 1.0);
-        final cardContent = contentOpacity > 0 && _route._isOriginCard
+        final isRound = _route._isOriginRound;
+        final cardContent =
+            contentOpacity > 0 && _route._isOriginCard && !isRound
             ? CardRegistry.contentOf(_route.noteId.value)
             : null;
         final appearance = NoteAppearance.of(context, _route.backgroundId);
-        final isRound = _route._isOriginRound;
         final buttonLook = isRound
             ? Curves.easeOut.transform((1 - progress / 0.3).clamp(0.0, 1.0))
             : 0.0;
@@ -519,7 +543,7 @@ class _NoteMorphState extends State<_NoteMorph>
             Positioned.fromRect(
               rect: rect,
               child: IgnorePointer(
-                ignoring: animationValue < 1,
+                ignoring: animationValue < NoteMorphRoute._touchableAt,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(radius),
                   child: Stack(

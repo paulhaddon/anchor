@@ -3,12 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
+import { errorCodeOf } from "@/lib/api/error-code";
 import { firstName } from "@/lib/utils";
 import { exchangeOidcCode, getOidcConfig } from "../api";
 import { useAuthStore } from "../store";
-import type { OidcConfig } from "../types";
+import type { OidcConfig, SignInOutcome } from "../types";
 import { getSafeRedirectUrl } from "../utils/redirect";
 
 export function useOidcConfig() {
@@ -33,13 +35,19 @@ export function useOidcLogin() {
   };
 }
 
+export type ProviderSignInChallenge = Exclude<
+  SignInOutcome,
+  { kind: "signedIn" }
+>;
+
 /** status is 0 when the server couldn't be reached. */
 export type ProviderSignInFailure =
   | { by: "provider"; message: string }
-  | { by: "server"; status: number; message: string };
+  | { by: "server"; status: number; message: string; reason?: string };
 
 /** Handles the OIDC callback: ?code=...&redirect=... (no JWT in the URL). */
 export function useOidcCallback() {
+  const t = useTranslations();
   const searchParams = useSearchParams();
   const router = useRouter();
   const { setAuth, setInitialized } = useAuthStore();
@@ -48,18 +56,22 @@ export function useOidcCallback() {
     () => searchParams.has("code") && !searchParams.has("error"),
   );
   const [failure, setFailure] = useState<ProviderSignInFailure | null>(null);
+  const [challenge, setChallenge] = useState<ProviderSignInChallenge | null>(
+    null,
+  );
 
   useEffect(() => {
     const code = searchParams.get("code");
     const error = searchParams.get("error");
     const status = searchParams.get("status");
+    const reason = searchParams.get("reason") ?? undefined;
 
     if (error) {
       if (!processedRef.current) {
         processedRef.current = true;
         setFailure(
           status
-            ? { by: "server", status: Number(status), message: error }
+            ? { by: "server", status: Number(status), message: error, reason }
             : { by: "provider", message: error },
         );
         router.replace("/login");
@@ -70,17 +82,31 @@ export function useOidcCallback() {
     if (code && !processedRef.current) {
       processedRef.current = true;
       exchangeOidcCode(code)
-        .then((result) => {
+        .then((outcome) => {
+          if (outcome.kind !== "signedIn") {
+            setChallenge(outcome);
+            const redirect = searchParams.get("redirect");
+            router.replace(
+              redirect
+                ? `/login?redirect=${encodeURIComponent(redirect)}`
+                : "/login",
+            );
+            return;
+          }
+          const { session } = outcome;
           // GuestGuard navigates once signed in.
-          setAuth(result.user, result.access_token, result.refresh_token);
+          setAuth(session.user, session.access_token, session.refresh_token);
           setInitialized(true);
-          toast.success(`Welcome back, ${firstName(result.user.name)}`);
+          toast.success(
+            t("authWelcomeBackName", { name: firstName(session.user.name) }),
+          );
         })
         .catch((err: unknown) => {
           setFailure({
             by: "server",
             status: err instanceof HTTPError ? err.response.status : 0,
             message: err instanceof Error ? err.message : "",
+            reason: errorCodeOf(err),
           });
           router.replace("/login");
         })
@@ -88,7 +114,13 @@ export function useOidcCallback() {
           setIsProcessing(false);
         });
     }
-  }, [searchParams, router, setAuth, setInitialized]);
+  }, [searchParams, router, setAuth, setInitialized, t]);
 
-  return { isProcessing, failure, clearFailure: () => setFailure(null) };
+  return {
+    isProcessing,
+    failure,
+    clearFailure: () => setFailure(null),
+    challenge,
+    clearChallenge: () => setChallenge(null),
+  };
 }

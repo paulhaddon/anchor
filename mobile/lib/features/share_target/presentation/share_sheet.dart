@@ -1,15 +1,17 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/haptics.dart';
 import '../../../core/motion/springs.dart';
+import '../../../core/text_menu/text_menu_builder.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/context_extensions.dart';
 import '../../../core/theme/tokens/anchor_tokens.dart';
 import '../../../core/widgets/anchor_sheet.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/app_text_magnifier.dart';
 import '../../../core/widgets/notice.dart';
 import '../../../core/widgets/pill.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -255,6 +257,8 @@ class _DraftCard extends StatelessWidget {
           children: [
             TextField(
               controller: title,
+              contextMenuBuilder: textMenuBuilder,
+              magnifierConfiguration: AppTextMagnifier.configuration,
               style: AppTypography.navTitle.copyWith(color: colors.appText),
               decoration: InputDecoration.collapsed(
                 hintText: l10n.noteTitleHint,
@@ -270,6 +274,8 @@ class _DraftCard extends StatelessWidget {
             ),
             TextField(
               controller: text,
+              contextMenuBuilder: textMenuBuilder,
+              magnifierConfiguration: AppTextMagnifier.configuration,
               style: AppTypography.row.copyWith(color: colors.appText),
               decoration: InputDecoration.collapsed(
                 hintText: l10n.editorPlaceholder,

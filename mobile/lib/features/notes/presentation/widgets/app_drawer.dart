@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:lucide_icons_flutter/lucide_icons_600.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/haptics.dart';
 import '../../../../core/motion/springs.dart';
@@ -74,10 +74,7 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
     ref.read(searchQueryProvider.notifier).set('');
     NoteSelection(ref).end();
     widget.onOpenList();
-    Future.delayed(
-      context.motion(const Duration(milliseconds: 160)),
-      widget.onClose,
-    );
+    widget.onClose();
   }
 
   @override
@@ -95,11 +92,12 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
         ? (tagId ?? 'notes')
         : folder.name;
     _measure(current);
+    final sides = context.safeSides;
 
     return Material(
       type: MaterialType.transparency,
       child: Container(
-        width: AppDrawer.width,
+        width: AppDrawer.width + sides.left,
         decoration: BoxDecoration(
           color: colors.appSidebar,
           borderRadius: const BorderRadius.horizontal(
@@ -108,7 +106,7 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
           boxShadow: colors.shadowDialog,
         ),
         padding: EdgeInsets.fromLTRB(
-          8,
+          8 + sides.left,
           MediaQuery.paddingOf(context).top + density.space8,
           8,
           context.safeBottom + 8,
@@ -300,7 +298,9 @@ class _Item extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       selected: isCurrent,
-      semanticLabel: count == null ? label : '$label, $count',
+      semanticLabel: count == null
+          ? label
+          : context.l10n.joinList([label, '$count']),
       tintRadius: BorderRadius.circular(AnchorTokens.radiusLg),
       child: SizedBox(
         height: AnchorTokens.sizeControlMedium,

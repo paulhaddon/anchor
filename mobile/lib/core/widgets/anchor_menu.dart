@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_600.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../motion/haptics.dart';
+import '../motion/snapshot_scale.dart';
 import '../motion/springs.dart';
 import '../theme/app_typography.dart';
 import '../theme/context_extensions.dart';
@@ -114,10 +115,10 @@ class _MenuRoute<T> extends PopupRoute<T> {
               opacity: AnchorTokens.motionEaseStandard.transform(
                 math.min(1, progress * 2),
               ),
-              child: Transform.scale(
+              child: SnapshotScale(
                 scale: scale,
                 alignment: Alignment(fromLeft ? -1 : 1, below ? -1 : 1),
-                child: child,
+                child: child!,
               ),
             );
           },
@@ -145,14 +146,18 @@ class _MenuLayout extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints(
         minWidth: 210, // off-scale: a menu's narrowest
-        maxWidth: constraints.maxWidth - 24,
+        maxWidth: constraints.maxWidth - 24 - padding.horizontal,
         maxHeight: constraints.maxHeight - padding.vertical - 24,
       );
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    final minLeft = 12 + padding.left;
     final x = (fromLeft ? anchor.left : anchor.right - childSize.width)
-        .clamp(12.0, math.max(12.0, size.width - childSize.width - 12))
+        .clamp(
+          minLeft,
+          math.max(minLeft, size.width - childSize.width - 12 - padding.right),
+        )
         .toDouble();
     final y = below
         ? anchor.bottom + 6
@@ -162,7 +167,10 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_MenuLayout old) =>
-      old.anchor != anchor || old.fromLeft != fromLeft || old.below != below;
+      old.anchor != anchor ||
+      old.fromLeft != fromLeft ||
+      old.below != below ||
+      old.padding != padding;
 }
 
 class _Menu<T> extends StatelessWidget {

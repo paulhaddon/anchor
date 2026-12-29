@@ -2,15 +2,25 @@ import { api } from "@/lib/api/client";
 import type {
   AdminStats,
   AdminUser,
+  AiAppsSettings,
   CreateUserDto,
   OidcSettings,
   RegistrationSettings,
   ResetPasswordResponse,
+  TwoFactorPolicy,
+  TwoFactorSettings,
+  UpdateAiAppsSettingsDto,
   UpdateOidcSettingsDto,
   UpdateRegistrationModeDto,
   UpdateUserDto,
   UsersListResponse,
 } from "./types";
+
+/** The version the server reports, such as "0.18.1". */
+export async function getServerVersion(): Promise<string> {
+  const health = await api.get("api/health").json<{ version: string }>();
+  return health.version;
+}
 
 export async function getAdminStats(): Promise<AdminStats> {
   return api.get("api/admin/stats").json<AdminStats>();
@@ -95,4 +105,34 @@ export async function updateOidcSettings(
   return api
     .patch("api/admin/settings/oidc", { json: data })
     .json<OidcSettings>();
+}
+
+export async function getAiAppsSettings(): Promise<AiAppsSettings> {
+  return api.get("api/admin/settings/mcp").json<AiAppsSettings>();
+}
+
+export async function updateAiAppsSettings(
+  data: UpdateAiAppsSettingsDto,
+): Promise<AiAppsSettings> {
+  return api
+    .patch("api/admin/settings/mcp", { json: data })
+    .json<AiAppsSettings>();
+}
+
+export async function getTwoFactorSettings(): Promise<TwoFactorSettings> {
+  return api.get("api/admin/settings/two-factor").json<TwoFactorSettings>();
+}
+
+export async function updateTwoFactorPolicy(
+  policy: TwoFactorPolicy,
+): Promise<TwoFactorSettings> {
+  return api
+    .patch("api/admin/settings/two-factor", { json: { policy } })
+    .json<TwoFactorSettings>();
+}
+
+export async function resetTwoFactor(id: string): Promise<{ message: string }> {
+  return api
+    .post(`api/admin/users/${id}/reset-2fa`)
+    .json<{ message: string }>();
 }

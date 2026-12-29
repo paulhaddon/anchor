@@ -14,13 +14,13 @@ import 'package:anchor/core/widgets/person_avatar.dart';
 import 'package:anchor/core/widgets/pressable.dart';
 import 'package:anchor/core/widgets/selection_bar.dart';
 import 'package:anchor/core/widgets/switch_row.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:lucide_icons_flutter/lucide_icons_600.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget app(Widget child) => MaterialApp(
   theme: AppTheme.light(),
@@ -257,6 +257,78 @@ void main() {
 
     expect(selected, 'remove');
     expect(find.text('Take a photo'), findsNothing);
+  });
+
+  Widget choiceOpener(
+    ValueChanged<String?> onChosen, {
+    required int count,
+    TargetPlatform platform = TargetPlatform.android,
+  }) => MaterialApp(
+    theme: AppTheme.light().copyWith(platform: platform),
+    home: Builder(
+      builder: (context) => TextButton(
+        onPressed: () async => onChosen(
+          await showChoiceSheet<String>(
+            context,
+            choices: [
+              for (var i = 1; i <= count; i++) ...[
+                SheetChoice(
+                  value: 'row $i',
+                  icon: LucideIcons.circle,
+                  label: 'Row $i',
+                ),
+                if (i % 3 == 0) null,
+              ],
+            ],
+          ),
+        ),
+        child: const Text('Open'),
+      ),
+    ),
+  );
+
+  testWidgets('a choice sheet scrolls to the rows a short screen cuts off', (
+    tester,
+  ) async {
+    // A phone held sideways.
+    tester.view.physicalSize = const Size(915, 412) * 3;
+    tester.view.devicePixelRatio = 3;
+    tester.view.padding = const FakeViewPadding(top: 24 * 3, bottom: 20 * 3);
+    addTearDown(tester.view.reset);
+    String? selected;
+    await tester.pumpWidget(
+      choiceOpener((value) => selected = value, count: 8),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Row 8'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Row 8'));
+    await tester.pumpAndSettle();
+
+    expect(selected, 'row 8');
+  });
+
+  testWidgets('a choice sheet that fits closes with a drag down on its rows', (
+    tester,
+  ) async {
+    String? selected = 'open';
+    await tester.pumpWidget(
+      choiceOpener(
+        (value) => selected = value,
+        count: 2,
+        platform: TargetPlatform.iOS,
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.text('Row 1'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Row 1'), findsNothing);
+    expect(selected, isNull);
   });
 
   testWidgets('a dialog and a menu leave faster than they came', (

@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/springs.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -260,6 +260,7 @@ class _Footer extends StatelessWidget {
       if (!note.isSynced)
         Tooltip(
           message: context.l10n.cardNotSynced,
+          positionDelegate: context.safeTooltipPosition,
           child: Icon(
             LucideIcons.cloudOff,
             size: 13, // off-scale: card footer

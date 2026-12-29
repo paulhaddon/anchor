@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
+import 'app_localizations_da.dart';
+import 'app_localizations_de.dart';
 import 'app_localizations_en.dart';
+import 'app_localizations_zh.dart';
 
 // ignore_for_file: type=lint
 
@@ -77,8 +80,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -86,13 +88,17 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('da'),
+    Locale('de'),
+    Locale('en'),
+    Locale('zh'),
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  ];
 
   /// The app's name in Android's recent apps, the same as its launcher name.
   ///
@@ -478,6 +484,12 @@ abstract class AppLocalizations {
   /// **'An account with this email already exists.'**
   String get authEmailTaken;
 
+  /// Error at the top of the delete account page when the server would be left with no admin.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re the only admin on this server. Make someone else an admin first.'**
+  String get authLastAdmin;
+
   /// Error under the current password field when it’s wrong.
   ///
   /// In en, this message translates to:
@@ -634,11 +646,563 @@ abstract class AppLocalizations {
   /// **'An admin needs to approve your account before you can sign in.'**
   String get authWaitingMessage;
 
-  /// Button on the waiting for approval page that returns to the sign-in page.
+  /// Button on the waiting for approval page and on the set up two-factor on the web page that returns to the sign-in page.
   ///
   /// In en, this message translates to:
   /// **'Back to sign in'**
   String get authBackToSignIn;
+
+  /// Title of the page that asks for the 6-digit code from the person’s authenticator app after the password was accepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your authenticator app'**
+  String get authTwoFactorTitle;
+
+  /// Under the title of the authenticator code page. {email} is the account’s email address.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code for {email}.'**
+  String authTwoFactorSubtitle(String email);
+
+  /// Under the title of the authenticator code page after signing in through the sign-in provider, when there is no email address to show.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code from your authenticator app.'**
+  String get authTwoFactorSubtitleNoEmail;
+
+  /// Name of the 6-digit code input for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator code'**
+  String get authTwoFactorCodeLabel;
+
+  /// Button that checks the two-factor code.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get authVerify;
+
+  /// Text on the Verify button while the two-factor code is checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying…'**
+  String get authVerifying;
+
+  /// Link on the authenticator code page that switches to entering a recovery code.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code instead'**
+  String get authUseRecoveryCode;
+
+  /// Link on the recovery code page that switches back to entering the 6-digit authenticator code.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an authenticator code instead'**
+  String get authUseAuthenticatorCode;
+
+  /// Title of the page where the person enters a recovery code in place of the authenticator code.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code'**
+  String get authRecoveryTitle;
+
+  /// Under the title of the recovery code page.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter one of the codes you saved when you turned on two-factor. Each code works once.'**
+  String get authRecoverySubtitle;
+
+  /// Label of the recovery code field.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get fieldRecoveryCode;
+
+  /// Hint in the empty recovery code field, showing the code's shape: five characters, a dash, five characters. Usually kept as it is.
+  ///
+  /// In en, this message translates to:
+  /// **'xxxxx-xxxxx'**
+  String get authRecoveryCodeHint;
+
+  /// Error on the authenticator code page when Verify is tapped before all 6 digits are entered.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code.'**
+  String get authEnterCode;
+
+  /// Error on the recovery code page when Verify is tapped with an empty field.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a recovery code.'**
+  String get authEnterRecoveryCode;
+
+  /// Error under the code fields when the server turned down a two-factor code.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn’t work. Check it and try again.'**
+  String get authCodeIncorrect;
+
+  /// Error under the recovery code field when the server turned the code down: it is wrong or was already used.
+  ///
+  /// In en, this message translates to:
+  /// **'That recovery code didn’t work. Check it and try again.'**
+  String get authRecoveryCodeIncorrect;
+
+  /// Error at sign-in when the account has two-factor but the server is missing what it needs to check codes.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor is on for your account, but the server can’t check codes right now. Ask your admin.'**
+  String get authTwoFactorUnavailable;
+
+  /// Error when turning two-factor off is refused because an admin requires it for this person.
+  ///
+  /// In en, this message translates to:
+  /// **'Your admin requires two-factor, so it has to stay on.'**
+  String get twoFactorRequiredByAdmin;
+
+  /// Error on the set-up page when the server no longer has the key being set up, for example after it was started again elsewhere. The person goes back and starts over.
+  ///
+  /// In en, this message translates to:
+  /// **'That setup ended. Start it again.'**
+  String get twoFactorSetupEnded;
+
+  /// Error on the sign-in page after the two-factor step took too long, so sign-in starts over, with a password or the provider.
+  ///
+  /// In en, this message translates to:
+  /// **'That sign-in took too long. Sign in again.'**
+  String get authCodeExpired;
+
+  /// Error when too many wrong two-factor codes were entered in a row and the next try has to wait. {minutes} is how long.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Too many wrong codes. Try again in 1 minute.} other{Too many wrong codes. Try again in {minutes} minutes.}}'**
+  String authCodeLocked(int minutes);
+
+  /// Notice at the top of the two-factor pages while the phone is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re offline. Connect to the internet to verify your code.'**
+  String get authCodeOffline;
+
+  /// Title of the Settings page about two-factor authentication, and of its row in Settings › Account. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor authentication'**
+  String get twoFactorTitle;
+
+  /// Under the title of Settings › Two-factor authentication: what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a code from an authenticator app each time you sign in with your password.'**
+  String get twoFactorHelp;
+
+  /// Row title on Settings › Two-factor authentication: an app on the phone that shows a new 6-digit code every 30 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator app'**
+  String get twoFactorApp;
+
+  /// Value at the right of the authenticator row, and of the Two-factor authentication row in Settings: it is turned on. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get twoFactorOn;
+
+  /// Value at the right of the authenticator row, and of the Two-factor authentication row in Settings: it is turned off. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get twoFactorOff;
+
+  /// Second line of the authenticator row once two-factor is on. {lastUsed} is a whole phrase: “Last used today”, “Last used Sep 22” or “Never used”.
+  ///
+  /// In en, this message translates to:
+  /// **'Turned on {turnedOn}. {lastUsed}.'**
+  String twoFactorAppDetails(String turnedOn, String lastUsed);
+
+  /// In the authenticator row: no code from the app was used yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Never used'**
+  String get twoFactorNeverUsed;
+
+  /// In the authenticator row: a code from the app was last used today.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used today'**
+  String get twoFactorLastUsedToday;
+
+  /// In the authenticator row: a code from the app was last used yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used yesterday'**
+  String get twoFactorLastUsedYesterday;
+
+  /// In the authenticator row: the day a code from the app was last used.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used {date}'**
+  String twoFactorLastUsedOn(String date);
+
+  /// Row title on Settings › Two-factor authentication: the one-time codes that sign in without the authenticator app.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes'**
+  String get twoFactorRecoveryCodes;
+
+  /// Second line of the Recovery codes row.
+  ///
+  /// In en, this message translates to:
+  /// **'Use one if you lose access to your authenticator app.'**
+  String get twoFactorRecoveryCodesHelp;
+
+  /// Value at the right of the Recovery codes row: how many are still unused. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {total} left'**
+  String twoFactorRecoveryCodesLeft(int count, int total);
+
+  /// Notice at the top of Settings › Two-factor authentication when the admin requires it and it is off.
+  ///
+  /// In en, this message translates to:
+  /// **'Your admin requires two-factor authentication. Turn it on to keep signing in.'**
+  String get twoFactorRequiredNotice;
+
+  /// Button at the bottom of Settings › Two-factor authentication while it is off. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get twoFactorSetUp;
+
+  /// Row on Settings › Two-factor authentication that sets up a new authenticator app instead of the current one.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace authenticator app'**
+  String get twoFactorReplace;
+
+  /// Row on Settings › Two-factor authentication, and the button of the page it opens. The old codes stop working.
+  ///
+  /// In en, this message translates to:
+  /// **'Get new recovery codes'**
+  String get twoFactorNewCodes;
+
+  /// Red row on Settings › Two-factor authentication, and the red button of the page it opens. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-factor'**
+  String get twoFactorTurnOff;
+
+  /// On Settings › Two-factor authentication when the server didn’t answer, next to a Try again button.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load your two-factor settings.'**
+  String get twoFactorLoadFailed;
+
+  /// Notice on the two-factor pages while the phone has no connection.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re offline. Connect to the internet to change two-factor.'**
+  String get twoFactorOffline;
+
+  /// On Settings › Two-factor authentication when the server has no way to offer it.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor isn’t available on this server.'**
+  String get twoFactorUnavailable;
+
+  /// Title of the page that starts turning on two-factor: in Settings it asks for the password, and when an admin requires it at sign-in it sets up the authenticator app. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on two-factor'**
+  String get twoFactorTurnOnTitle;
+
+  /// Under the title of the page that asks for the password before turning on two-factor.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password to continue.'**
+  String get twoFactorPasswordHint;
+
+  /// Title of the page that asks for the password and a current code before setting up a new authenticator app. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace authenticator'**
+  String get twoFactorReplaceTitle;
+
+  /// Under the title of the page that replaces the authenticator app.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password and a code from your current app. The old app stops working once the new one is on.'**
+  String get twoFactorReplaceHint;
+
+  /// Title of the page that turns two-factor off. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-factor'**
+  String get twoFactorTurnOffTitle;
+
+  /// Red notice at the top of the page that turns two-factor off.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll sign in with just your password. Your recovery codes will stop working.'**
+  String get twoFactorTurnOffText;
+
+  /// Title of the page that asks for the password and a code before handing out new recovery codes. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'New recovery codes'**
+  String get twoFactorNewCodesTitle;
+
+  /// Under the title of the page that hands out new recovery codes.
+  ///
+  /// In en, this message translates to:
+  /// **'Your old codes will stop working as soon as you get new ones.'**
+  String get twoFactorNewCodesText;
+
+  /// Button on the page that asks for the password before setting up an authenticator app. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get twoFactorContinue;
+
+  /// The Continue button while the server checks the password.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get twoFactorChecking;
+
+  /// The Turn off two-factor button while it waits for the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off…'**
+  String get twoFactorTurningOff;
+
+  /// The Get new recovery codes button while it waits for the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting codes…'**
+  String get twoFactorGettingCodes;
+
+  /// Message after two-factor was turned off.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor turned off'**
+  String get twoFactorTurnedOff;
+
+  /// Title of the page that adds Anchor to an authenticator app and takes a code from it. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up authenticator'**
+  String get twoFactorSetupTitle;
+
+  /// Under the title of the page that sets up an authenticator app from Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Your authenticator app will show a new code every 30 seconds.'**
+  String get twoFactorSetupText;
+
+  /// Under the title of the page that sets up two-factor while signing in, when the admin requires it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your admin requires it to keep using Anchor. It takes about a minute.'**
+  String get twoFactorEnrollText;
+
+  /// On the setup page when the server didn’t hand out a key, next to a Try again button.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start the setup.'**
+  String get twoFactorSetupLoadFailed;
+
+  /// Label above the button that opens the authenticator app with the key filled in.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Anchor to your authenticator app'**
+  String get twoFactorAddToApp;
+
+  /// Button that opens the authenticator app on this phone with Anchor’s key filled in. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Open authenticator app'**
+  String get twoFactorOpenApp;
+
+  /// Message when no app on the phone took the link.
+  ///
+  /// In en, this message translates to:
+  /// **'No authenticator app opened. Enter the key in your app instead.'**
+  String get twoFactorNoApp;
+
+  /// Label above the key to type into the authenticator app by hand.
+  ///
+  /// In en, this message translates to:
+  /// **'Or enter this key in the app'**
+  String get twoFactorOrEnterKey;
+
+  /// Button next to the key, for screen readers. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy key'**
+  String get twoFactorCopyKey;
+
+  /// Message after the key was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Key copied'**
+  String get twoFactorKeyCopied;
+
+  /// Label above the six boxes for the code from the authenticator app.
+  ///
+  /// In en, this message translates to:
+  /// **'Then enter the 6-digit code it shows'**
+  String get twoFactorEnterCode;
+
+  /// Notice on the setup page in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on signs you out on all other devices.'**
+  String get twoFactorSignsOutOthers;
+
+  /// Button at the bottom of the setup page. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get twoFactorTurnOn;
+
+  /// The Turn on button while the server checks the code.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning on…'**
+  String get twoFactorTurningOn;
+
+  /// Title of the page that shows the recovery codes, once. Short: it is the title in the bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your recovery codes'**
+  String get twoFactorCodesTitle;
+
+  /// First sentence on the recovery codes page after turning on two-factor. Followed by “We won’t show them again.”
+  ///
+  /// In en, this message translates to:
+  /// **'If you lose your phone, each of these codes lets you in once.'**
+  String get twoFactorCodesIntro;
+
+  /// First sentence on the recovery codes page after getting new ones or replacing the authenticator app, which replaces the codes too. Followed by “We won’t show them again.”
+  ///
+  /// In en, this message translates to:
+  /// **'These replace your old codes. Each one lets you in once.'**
+  String get twoFactorCodesReplaced;
+
+  /// Second sentence on the recovery codes page, in bold.
+  ///
+  /// In en, this message translates to:
+  /// **'We won’t show them again.'**
+  String get twoFactorCodesShownOnce;
+
+  /// Message after the recovery codes were copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes copied'**
+  String get twoFactorCodesCopied;
+
+  /// Button that shares the recovery codes, for example to a password manager or a note. Verb.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get twoFactorCodesShare;
+
+  /// Row with a check on the recovery codes page; Done stays off until it is checked.
+  ///
+  /// In en, this message translates to:
+  /// **'I’ve saved these codes somewhere safe'**
+  String get twoFactorCodesSaved;
+
+  /// First line of the shared recovery codes text.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor recovery codes'**
+  String get twoFactorCodesFileTitle;
+
+  /// Second line of the shared recovery codes text.
+  ///
+  /// In en, this message translates to:
+  /// **'Each code works once. Keep them somewhere safe.'**
+  String get twoFactorCodesFileHint;
+
+  /// Shown after signing in with the provider when the provider says the email isn’t verified and an account with that email already exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in provider hasn’t verified this email address, so it can’t sign in to the account that uses it. Verify it there, or sign in with your email and password.'**
+  String get authProviderEmailUnverified;
+
+  /// Shown after signing in with the provider when the account with this email signs in with another account at the provider.
+  ///
+  /// In en, this message translates to:
+  /// **'This email is already linked to a different account at your sign-in provider.'**
+  String get authProviderEmailLinkedElsewhere;
+
+  /// Title of the delete account page.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get deleteAccountTitle;
+
+  /// Heading of the warning on the delete account page.
+  ///
+  /// In en, this message translates to:
+  /// **'This can’t be undone.'**
+  String get deleteAccountWarning;
+
+  /// Warning on the delete account page: what gets deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account, notes, tags, attachments and reminders will be permanently deleted from this server. Notes you shared will no longer be available to other people.'**
+  String get deleteAccountMessage;
+
+  /// Hint on the delete account page. Export is only on the web app, not on the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'To keep a copy of your notes, export them from Settings on the web first.'**
+  String get deleteAccountExport;
+
+  /// Under the password field on the delete account page.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password to confirm.'**
+  String get deleteAccountPasswordHelp;
+
+  /// Button that permanently deletes the account, on the page and in its dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get deleteAccountConfirm;
+
+  /// Text on the Delete account button while the account is being deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting…'**
+  String get deleteAccountDeleting;
+
+  /// Toast on the sign-in page after the account was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deleted'**
+  String get deleteAccountDone;
+
+  /// Notice at the top of the delete account page while the phone is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re offline. Connect to the internet to delete your account.'**
+  String get deleteAccountOffline;
+
+  /// Title of the dialog that confirms deleting an account with no password, one from a sign-in provider.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get deleteAccountDialogTitle;
+
+  /// Text of the dialog that confirms deleting an account with no password.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account and notes will be permanently deleted from this server.'**
+  String get deleteAccountDialogMessage;
 
   /// Title of the change password page.
   ///
@@ -658,10 +1222,10 @@ abstract class AppLocalizations {
   /// **'Changing…'**
   String get passwordChanging;
 
-  /// Toast after the password was changed.
+  /// Message after the password is changed. Every other signed-in device has to sign in again.
   ///
   /// In en, this message translates to:
-  /// **'Password changed'**
+  /// **'Password changed. Other devices were signed out.'**
   String get passwordChanged;
 
   /// Notice at the top of the change password page while the phone is offline.
@@ -1180,6 +1744,12 @@ abstract class AppLocalizations {
   /// **'Sign out'**
   String get settingsSignOut;
 
+  /// Row in Settings that opens the page for permanently deleting the account.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get settingsDeleteAccount;
+
   /// The Sign out button of the sign-out dialog while signing out runs.
   ///
   /// In en, this message translates to:
@@ -1198,7 +1768,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{Your notes stay on this phone and sync again when you sign in.} =1{1 change hasn’t synced yet. It stays on this phone and syncs when you sign in again.} other{{count} changes haven’t synced yet. They stay on this phone and sync when you sign in again.}}'**
   String settingsSignOutMessage(int count);
 
-  /// Section label in Settings for logs and supporting the developer.
+  /// Section label in Settings for logs, Anchor’s GitHub and Discord pages, and supporting the developer.
   ///
   /// In en, this message translates to:
   /// **'Help'**
@@ -1215,6 +1785,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Activity details for troubleshooting'**
   String get settingsLogsHelp;
+
+  /// Row in Settings that opens Anchor’s GitHub page in the browser. The site’s own name.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get settingsGitHub;
+
+  /// Under the GitHub row in Settings: what people find there.
+  ///
+  /// In en, this message translates to:
+  /// **'Source code, releases and issues'**
+  String get settingsGitHubHelp;
+
+  /// Row in Settings that opens Anchor’s Discord community in the browser. The service’s own name.
+  ///
+  /// In en, this message translates to:
+  /// **'Discord'**
+  String get settingsDiscord;
+
+  /// Under the Discord row in Settings: what people do there.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask questions and share ideas'**
+  String get settingsDiscordHelp;
 
   /// Row in Settings that opens a web page to donate to the developer.
   ///
@@ -2260,7 +2854,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 day left} other{{count} days left}}'**
   String trashDaysLeft(int count);
 
-  /// Follows the bold “In trash.” at the bottom of a note opened from the trash.
+  /// Follows the bold “In trash.” at the bottom of a note opened from the trash. {date} has the full month name.
   ///
   /// In en, this message translates to:
   /// **'Will be deleted on {date}.'**
@@ -2457,6 +3051,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Version history'**
   String get actionHistory;
+
+  /// Row in a note’s More sheet that makes a copy of the note and opens the copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a copy'**
+  String get actionMakeCopy;
+
+  /// Snackbar after a copy of the note was made and opened, with an Undo button.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy created'**
+  String get noteCopyMade;
+
+  /// Error snackbar when making a copy of the note failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t make a copy'**
+  String get noteCopyFailed;
 
   /// Item in a note's More menu that unchecks every checked item in the note's checklists. Shown for notes with a checklist, dimmed while no item is checked.
   ///
@@ -3093,6 +3705,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Strikethrough'**
   String get toolStrikethrough;
+
+  /// Screen reader label of the toolbar button that shows the selected words as computer code, in a fixed-width font, inside the line.
+  ///
+  /// In en, this message translates to:
+  /// **'Inline code'**
+  String get toolInlineCode;
+
+  /// Screen reader label of the toolbar button that removes bold, italic, underline, strikethrough, highlight and inline code from the text. Links and line styles stay.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear formatting'**
+  String get toolClearFormatting;
 
   /// Screen reader label of the toolbar button that marks text with a color.
   ///
@@ -3814,6 +4438,12 @@ abstract class AppLocalizations {
   /// **'Date edited'**
   String get viewDateEdited;
 
+  /// Sort option: orders notes by when they were made.
+  ///
+  /// In en, this message translates to:
+  /// **'Date created'**
+  String get viewDateCreated;
+
   /// Sort option: orders notes alphabetically by their title.
   ///
   /// In en, this message translates to:
@@ -4053,6 +4683,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove {name}'**
   String shareRemoveItem(String name);
+
+  /// Home screen widget gallery: name of the widget that shows notes as cards. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get widgetNotesName;
+
+  /// Home screen widget gallery: the sentence under the Notes widget’s name.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notes as cards: all of them, the pinned ones or one tag.'**
+  String get widgetNotesDescription;
+
+  /// Home screen widget gallery: name of the widget that shows one note. Also the name of the setting that picks the note. Short noun.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get widgetNoteName;
+
+  /// Home screen widget gallery: the sentence under the Note widget’s name.
+  ///
+  /// In en, this message translates to:
+  /// **'One note on your home screen, with a checklist you can check off.'**
+  String get widgetNoteDescription;
+
+  /// Home screen widget gallery: name of the widget with buttons that start a note, checklist, photo or recording. Short noun phrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick capture'**
+  String get widgetCaptureName;
+
+  /// Home screen widget gallery: the sentence under the Quick capture widget’s name.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a note, start a checklist, take a photo or record a voice note in one tap.'**
+  String get widgetCaptureDescription;
+
+  /// Home screen widget gallery: name of the widget that lists upcoming reminders. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get widgetRemindersName;
+
+  /// Home screen widget gallery: the sentence under the Reminders widget’s name.
+  ///
+  /// In en, this message translates to:
+  /// **'Your next reminders, each in its note’s color.'**
+  String get widgetRemindersDescription;
+
+  /// Home screen widget: label under the button that starts a new note. Short: a small tile.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get widgetCaptureNote;
+
+  /// Home screen widget: label under the button that opens the camera for a new note. Short: a small tile.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get widgetCapturePhoto;
+
+  /// Home screen widget: label under the button that starts recording a voice note. Short: a small tile.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice'**
+  String get widgetCaptureVoice;
+
+  /// Home screen widget: how many checklist items are not ticked yet, next to the note’s title. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} left'**
+  String widgetItemsLeft(int count);
+
+  /// Home screen widget: how many ticked items are folded away at the end of a checklist. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} checked'**
+  String widgetItemsChecked(int count);
+
+  /// Home screen widget: how many more items or reminders there are than the widget shows. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more'**
+  String widgetMore(int count);
+
+  /// Home screen widget: shown when nobody is signed in to the app. A button that opens the app follows.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see your notes'**
+  String get widgetSignedOut;
+
+  /// Home screen widget: heading shown when there are no notes to show.
+  ///
+  /// In en, this message translates to:
+  /// **'No notes yet'**
+  String get widgetEmpty;
+
+  /// Home screen widget: line under “No notes yet”. Keep the + sign: it is the button that starts a note.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap + to write your first one.'**
+  String get widgetEmptyHint;
+
+  /// Home screen widget: heading when the note the widget shows was deleted, archived or is no longer shared with the person.
+  ///
+  /// In en, this message translates to:
+  /// **'This note isn’t available'**
+  String get widgetNoteGone;
+
+  /// Home screen widget on iPhone: line under “This note is gone”, telling how to edit the widget.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and hold to pick another note.'**
+  String get widgetPickAnotherIos;
+
+  /// Home screen widget on Android: line under “This note is gone”; tapping opens the note picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to pick another note.'**
+  String get widgetPickAnother;
+
+  /// Home screen widget: small label on a note shared with you that you can’t change, so its checklist can’t be ticked. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'View only'**
+  String get widgetViewOnly;
+
+  /// Home screen widget: shown when no reminder is set for the next weeks.
+  ///
+  /// In en, this message translates to:
+  /// **'No reminders coming up'**
+  String get widgetNoReminders;
+
+  /// Home screen widget: spoken label of the + button that opens the note with a new checklist item. Verb phrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an item'**
+  String get widgetAddItem;
+
+  /// Home screen widget settings: name of the setting that picks which notes the Notes widget shows. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get widgetShow;
+
+  /// Home screen widget settings: choice for “Show”: every note.
+  ///
+  /// In en, this message translates to:
+  /// **'All notes'**
+  String get widgetShowAll;
+
+  /// Home screen widget settings: choice for “Show”: only pinned notes.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned notes'**
+  String get widgetShowPinned;
+
+  /// Home screen widget settings: choice for “Show”: the notes with one tag, picked next.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes with a tag'**
+  String get widgetShowTag;
+
+  /// Home screen widget settings: name of the setting that picks the tag. Short noun.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag'**
+  String get widgetTag;
+
+  /// Home screen widget on iPhone: title of the settings that pick what the Notes widget shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what the widget shows'**
+  String get widgetChooseNotes;
+
+  /// Home screen widget: title of the list that picks the note a widget shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a note'**
+  String get widgetChooseNote;
+
+  /// Home screen widget on iPhone: name of the action that checks or unchecks a checklist item. Verb phrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Check off an item'**
+  String get widgetTickItem;
+
+  /// Home screen widget on iPhone: Control Center button that starts a note with a checklist. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'New checklist'**
+  String get widgetNewChecklist;
+
+  /// Home screen widget on iPhone: Control Center button that starts recording a voice note. Verb phrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a voice note'**
+  String get widgetRecordVoiceNote;
+
+  /// Home screen widget on Android: line under “Choose a note” in the sheet that picks the widget’s note.
+  ///
+  /// In en, this message translates to:
+  /// **'It shows on your home screen.'**
+  String get widgetSetupNoteHint;
+
+  /// Home screen widget on Android: title of the sheet that changes what the Notes widget shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes widget'**
+  String get widgetSetupNotesTitle;
+
+  /// Home screen widget on Android: line under “All notes” in the widget’s settings.
+  ///
+  /// In en, this message translates to:
+  /// **'In the same order as your list'**
+  String get widgetShowAllHint;
+
+  /// Home screen widget on Android: line under “Pinned notes” in the widget’s settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the notes you pinned'**
+  String get widgetShowPinnedHint;
+
+  /// Home screen widget on Android: line under “Notes with a tag” in the widget’s settings. “That tag” is the one picked in the row under it. Keep it to one short line.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the notes with that tag'**
+  String get widgetShowTagHint;
+
+  /// Home screen widget on Android: shown under “Notes with a tag” when there are no tags to choose.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no tags yet.'**
+  String get widgetNoTags;
+
+  /// Home screen widget: shown until the app has been opened once since it was installed or updated, so the widget has nothing to show yet. A button that opens the app follows.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notes will show here'**
+  String get widgetNotLoaded;
+
+  /// Home screen widget: heading when the widget shows pinned notes and none are pinned.
+  ///
+  /// In en, this message translates to:
+  /// **'No pinned notes'**
+  String get widgetNoPinned;
+
+  /// Home screen widget: line under “No pinned notes”.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin a note to see it here.'**
+  String get widgetNoPinnedHint;
+
+  /// Home screen widget: heading when the widget shows one tag and no note has it. The tag's name is shown above.
+  ///
+  /// In en, this message translates to:
+  /// **'No notes with this tag'**
+  String get widgetNoTagged;
+
+  /// Home screen widget: read by screen readers after a checklist item that is checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked'**
+  String get widgetChecked;
+
+  /// Home screen widget: read by screen readers after a checklist item that is not checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked'**
+  String get widgetNotChecked;
+
+  /// iPhone permission prompt: why the app asks for the camera. Starts with the app's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor uses the camera to take pictures for your notes and your profile photo.'**
+  String get nativeCameraUse;
+
+  /// iPhone permission prompt: why the app asks for the microphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor uses the microphone to record voice notes.'**
+  String get nativeMicrophoneUse;
+
+  /// iPhone permission prompt: why the app asks to read the photo library.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor uses your photo library to add pictures to notes and to choose your profile photo.'**
+  String get nativePhotoLibraryUse;
+
+  /// iPhone permission prompt: why the app asks to add photos to the library.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor saves pictures from your notes to your photo library.'**
+  String get nativePhotoLibraryAddUse;
+
+  /// iPhone permission prompt: why the app asks for the music library.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor uses your music library to add audio files to notes.'**
+  String get nativeMusicUse;
+
+  /// iPhone permission prompt: why the app asks to use the local network.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor connects to your server when it is on your local network.'**
+  String get nativeLocalNetworkUse;
+
+  /// Settings row that opens the phone's page for choosing the app's language. Noun. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsLanguage;
+
+  /// The name of this language, written the way people who speak it write it, such as Deutsch or Español. Shown in Settings next to Language.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageName;
+
+  /// Goes between two sentences read one after the other, such as a note card's title and its text for a screen reader. Keep the space if your language uses one.
+  ///
+  /// In en, this message translates to:
+  /// **'. '**
+  String get sentenceSeparator;
+
+  /// Goes between the items of a list, such as "3 lines added, 1 removed". Keep the space if your language uses one.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get listSeparator;
+
+  /// Goes between short details shown on one line, such as a person's name and a count of changes. Keep the spaces if your language uses them.
+  ///
+  /// In en, this message translates to:
+  /// **' · '**
+  String get detailSeparator;
 }
 
 class _AppLocalizationsDelegate
@@ -4066,17 +5032,35 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en'].contains(locale.languageCode);
+      <String>['da', 'de', 'en', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
 AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when language+script codes are specified.
+  switch (locale.languageCode) {
+    case 'zh':
+      {
+        switch (locale.scriptCode) {
+          case 'Hant':
+            return AppLocalizationsZhHant();
+        }
+        break;
+      }
+  }
+
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'da':
+      return AppLocalizationsDa();
+    case 'de':
+      return AppLocalizationsDe();
     case 'en':
       return AppLocalizationsEn();
+    case 'zh':
+      return AppLocalizationsZh();
   }
 
   throw FlutterError(

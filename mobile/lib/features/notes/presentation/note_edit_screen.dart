@@ -2,22 +2,28 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_routes.dart';
+import '../../../core/logging/app_logger.dart';
+import '../../../core/logging/log_tags.dart';
 import '../../../core/motion/haptics.dart';
 import '../../../core/motion/springs.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/session/active_user_id_provider.dart';
+import '../../../core/text_menu/text_menu_builder.dart';
 import '../../../core/theme/context_extensions.dart';
 import '../../../core/theme/tokens/anchor_tokens.dart';
 import '../../../core/widgets/app_snackbar.dart';
+import '../../../core/widgets/app_text_magnifier.dart';
 import '../../../core/widgets/bottom_bar_frame.dart';
 import '../../../core/widgets/page_bar.dart';
 import '../../../l10n/l10n.dart';
+import '../../home_widget/data/home_widget_service.dart';
+import '../../home_widget/domain/widget_links.dart';
 import '../../reminders/presentation/reminder_permission_prompt.dart';
 import '../../reminders/presentation/reminder_sheet.dart';
 import '../../settings/presentation/editor_preferences_controller.dart';
@@ -36,6 +42,7 @@ import 'editor/editor_overlay_controller.dart';
 import 'editor/editor_palette.dart';
 import 'editor/line_kind.dart';
 import 'editor/rich_text_editor.dart';
+import 'editor/undoable_edit.dart';
 import 'note_actions.dart';
 import 'note_editor_controller.dart';
 import 'note_labels.dart';
@@ -51,11 +58,39 @@ import 'widgets/read_only_bottom_bar.dart';
 import 'widgets/share_sheet.dart';
 import 'widgets/title_input_formatter.dart';
 
+/// Opens [copy] in place of the note it was copied from.
+class CopiedNote {
+  const CopiedNote(this.copy, {required this.originalId});
+
+  final Note copy;
+  final String originalId;
+}
+
 class NoteEditScreen extends ConsumerStatefulWidget {
-  const NoteEditScreen({super.key, this.noteId, this.note});
+  const NoteEditScreen({
+    super.key,
+    this.noteId,
+    this.note,
+    this.start = NoteStart.text,
+    this.addsChecklistItem = false,
+    this.tagId,
+    this.copiedFromId,
+  });
 
   final String? noteId;
   final Note? note;
+
+  /// How a new note starts.
+  final NoteStart start;
+
+  /// Opens with a new checklist item at the end.
+  final bool addsChecklistItem;
+
+  /// The tag a new note starts with, from a widget showing that tag.
+  final String? tagId;
+
+  /// The note this one was just copied from; the copy offers Undo.
+  final String? copiedFromId;
 
   @override
   ConsumerState<NoteEditScreen> createState() => _NoteEditScreenState();
@@ -86,7 +121,7 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
     sharesOf: (noteId) =>
         ref.read(noteSharesRepositoryProvider).getNoteShares(noteId),
     editor: _EditorContent(_editorKey),
-    newNoteTagId: () => ref.read(selectedTagFilterProvider),
+    newNoteTagIds: [?widget.tagId ?? ref.read(selectedTagFilterProvider)],
     onNoteDeleted: _handleNoteDeleted,
     note: widget.note,
     noteId: widget.noteId,
@@ -115,22 +150,26 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
     WidgetsBinding.instance.addObserver(this);
     _draft.addListener(_draftChanged);
     _editorOverlay.addListener(_editorOverlayChanged);
-    if (_openedAsNew) {
+    if (_openedAsNew && widget.start == NoteStart.text) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Future.delayed(const Duration(milliseconds: 280), () {
-          if (mounted) _titleFocus.requestFocus();
-        });
+        if (mounted) _titleFocus.requestFocus();
       });
     }
+    unawaited(_startWhenLoaded());
     _titleFocus.addListener(_focusChanged);
     _editorFocus.addListener(_focusChanged);
     if (_openedAsNew) _draft.title.addListener(_updateEmptyNoteActions);
+    if (widget.copiedFromId case final originalId?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _offerUndoCopy(originalId);
+      });
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    NoteMorphRoute.of(context)?.isBlank = () => _draft.isBlankNew;
+    NoteMorphRoute.of(context)?.isBlank = () => _draft.isDiscardedOnLeave;
     final animation = ModalRoute.of(context)?.animation;
     if (animation != _routeAnimation) {
       _routeAnimation?.removeStatusListener(_routeChanged);
@@ -145,6 +184,46 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
     if (isOpen != _isOpen) setState(() => _isOpen = isOpen);
   }
 
+  /// Set until the start a widget asked for has run.
+  late bool _isStartPending =
+      widget.start != NoteStart.text || widget.addsChecklistItem;
+
+  /// Applies the widget's pending ticks first: a started draft refuses
+  /// outside changes.
+  Future<void> _startWhenLoaded() async {
+    if (!_isStartPending || !_draft.isLoaded) return;
+    _isStartPending = false;
+    await ref.read(homeWidgetActionsProvider.notifier).settle();
+    await _draft.refresh();
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startAsAsked();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _startAsAsked() {
+    if (_isReadOnly) return;
+    if (widget.addsChecklistItem) {
+      _editor?.applyLineKind(LineKind.checklist);
+      // The empty item is kept only once something is typed in it. Its change
+      // reaches the draft after this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _draft.markClean());
+      WidgetsBinding.instance.scheduleFrame();
+      return;
+    }
+    switch (widget.start) {
+      case NoteStart.text:
+        break;
+      case NoteStart.checklist:
+        _editor?.applyLineKind(LineKind.checklist);
+      case NoteStart.photo:
+        unawaited(_showAdd(start: AddStart.camera));
+      case NoteStart.voice:
+        unawaited(_showAdd(start: AddStart.recording));
+    }
+  }
+
   void _updateEmptyNoteActions() => _showsEmptyNoteActions.value =
       _openedAsNew && _isBodyBlank && _draft.title.text.trim().isEmpty;
 
@@ -156,6 +235,7 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
   void _draftChanged() {
     if (!mounted) return;
     setState(() {});
+    unawaited(_startWhenLoaded());
     final route = NoteMorphRoute.of(context);
     if (route == null) return;
     route.backgroundId = _draft.background;
@@ -191,7 +271,7 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
     if (context.canPop()) {
       context.pop();
     } else {
-      _draft.flushOnLeave();
+      _draft.leave();
       if (context.isCupertino) {
         context.go(AppRoutes.home);
       } else {
@@ -304,6 +384,7 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
       isArchived: note.isArchived,
       canSeeHistory: !_draft.isViewOnly,
       shareCount: note.shareIds?.length ?? 0,
+      canCopy: !_draft.hasNothingToCopy,
       hasChecklist: (checklist?.items ?? 0) > 0,
       hasCheckedItems: (checklist?.checked ?? 0) > 0,
     );
@@ -318,6 +399,8 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
         await showShareSheet(context, noteId: note.id);
       case NoteAction.history:
         await _openHistory();
+      case NoteAction.copy:
+        await _makeCopy();
       case NoteAction.uncheckAll:
         _offerUndo(_editor?.uncheckAll(), l10n.itemsUnchecked);
       case NoteAction.deleteChecked:
@@ -355,6 +438,55 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
         final content = edit.undoneContent(note?.content);
         if (note == null || content == null) return;
         await repo.updateNote(note.copyWith(content: content, isSynced: false));
+      },
+    );
+  }
+
+  Future<void> _makeCopy() async {
+    final id = _draft.noteId;
+    if (id == null) return;
+    await _draft.saveNow();
+    final Note? copy;
+    try {
+      copy = await ref.read(notesRepositoryProvider).copyNote(id);
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        LogTags.notes,
+        'Copying note $id failed',
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) {
+        AppSnackbar.show(
+          context,
+          context.l10n.noteCopyFailed,
+          kind: SnackbarKind.error,
+        );
+      }
+      return;
+    }
+    if (copy == null || !mounted) return;
+    context.go(
+      AppRoutes.note(copy.id),
+      extra: CopiedNote(copy, originalId: id),
+    );
+  }
+
+  void _offerUndoCopy(String originalId) {
+    final copyId = widget.noteId;
+    if (copyId == null) return;
+    final repo = ref.read(notesRepositoryProvider);
+    final router = GoRouter.of(context);
+    AppSnackbar.show(
+      context,
+      context.l10n.noteCopyMade,
+      actionLabel: context.l10n.commonUndo,
+      onAction: () async {
+        if (mounted) {
+          _draft.markDeleted();
+          router.go(AppRoutes.note(originalId));
+        }
+        await repo.deleteForever([copyId]);
       },
     );
   }
@@ -413,21 +545,22 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
   }
 
   Future<void> _removeTag(Tag tag) async {
-    final note = _draft.note;
-    if (note == null) return;
     Haptics.selection();
+    final note = _draft.note;
+    if (note == null) return _draft.removeNewNoteTag(tag.id);
     await ref.read(notesRepositoryProvider).removeTags([note.id], [tag.id]);
   }
 
-  Future<void> _showAdd() async {
+  Future<void> _showAdd({AddStart? start}) async {
     if (_isReadOnly) return;
-    final file = await showAddSheet(context);
+    final file = await showAddSheet(context, start: start);
     if (file == null || !mounted) return;
     final kind = AttachmentKind.of(mimeType: file.mime, filename: file.name);
     final l10n = context.l10n;
     final attachments = ref.read(noteAttachmentsRepositoryProvider);
     try {
       await attachments.checkSize(file.path);
+      _draft.fileAdded();
       final id = _draft.noteId ?? await _draft.createNote();
       await attachments.addAttachment(id, file.path, file.mime, file.name);
       if (!mounted) return;
@@ -494,15 +627,21 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
     final scale = view.devicePixelRatio;
     final size = view.physicalSize / scale;
     final keyboard = view.viewInsets.bottom / scale;
+    final covered = _isReadOnly
+        ? _readOnlyBarSpace
+        : keyboard > 0
+        ? keyboard + _editorOverlay.barHeight
+        : 0;
     return Rect.fromLTRB(
       0,
       view.viewPadding.top / scale + PageBar.heightOf(context),
       size.width,
-      keyboard > 0
-          ? size.height - keyboard - _editorOverlay.barHeight
-          : size.height,
+      size.height - covered,
     );
   }
+
+  double get _readOnlyBarSpace =>
+      context.safeBottomAtRest + 8 + _readOnlyBarHeight;
 
   void _shakeReadOnly() {
     Haptics.warning();
@@ -516,9 +655,13 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
     final writing = _writing && !_isReadOnly;
     final density = context.density;
     final titleStyle = context.noteTypography.title;
+    final gutters =
+        const EdgeInsets.symmetric(horizontal: AnchorTokens.spaceGutterPhone) +
+        context.safeSides;
+    final titlePadding = gutters.copyWith(bottom: density.space8);
     final safeBottom = context.safeBottomAtRest;
     final underText = _isReadOnly
-        ? safeBottom + 8 + _readOnlyBarHeight + density.space24
+        ? _readOnlyBarSpace + density.space24
         : writing
         ? 2 * AnchorTokens.sizeControlMedium + AnchorTokens.space32
         : safeBottom + density.space48;
@@ -557,51 +700,43 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
               PageBar.heightOf(context) +
               4,
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AnchorTokens.spaceGutterPhone,
-          ),
-          child: _isReadOnly
-              ? GestureDetector(
-                  onTap: _shakeReadOnly,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: density.space8),
-                    child: Text(
-                      displayTitleOf(note?.title ?? '', context.l10n),
-                      style: titleStyle.copyWith(color: colors.appText),
-                    ),
-                  ),
-                )
-              : TextField(
-                  controller: _draft.title,
-                  focusNode: _titleFocus,
-                  showCursor: _isOpen,
-                  undoController: _titleHistory,
-                  maxLines: null,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.next,
-                  textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [TitleInputFormatter(onEnter: _splitTitle)],
-                  onEditingComplete: _splitTitle,
-                  style: titleStyle.copyWith(color: colors.appText),
-                  cursorColor: colors.accentStrong,
-                  decoration: InputDecoration(
-                    hintText: context.l10n.noteTitleHint,
-                    hintStyle: titleStyle.copyWith(
-                      color: appearance.colors.muted,
-                    ),
-                    contentPadding: EdgeInsets.only(bottom: density.space8),
+        _isReadOnly
+            ? GestureDetector(
+                onTap: _shakeReadOnly,
+                child: Padding(
+                  padding: titlePadding,
+                  child: Text(
+                    displayTitleOf(note?.title ?? '', context.l10n),
+                    style: titleStyle.copyWith(color: colors.appText),
                   ),
                 ),
-        ),
-        if (note != null)
+              )
+            : TextField(
+                controller: _draft.title,
+                focusNode: _titleFocus,
+                contextMenuBuilder: textMenuBuilder,
+                magnifierConfiguration: AppTextMagnifier.configuration,
+                showCursor: _isOpen,
+                undoController: _titleHistory,
+                maxLines: null,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.sentences,
+                inputFormatters: [TitleInputFormatter(onEnter: _splitTitle)],
+                onEditingComplete: _splitTitle,
+                style: titleStyle.copyWith(color: colors.appText),
+                cursorColor: colors.accentStrong,
+                decoration: InputDecoration(
+                  hintText: context.l10n.noteTitleHint,
+                  hintStyle: titleStyle.copyWith(
+                    color: appearance.colors.muted,
+                  ),
+                  contentPadding: titlePadding,
+                ),
+              ),
+        if (note != null || _draft.isNew)
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              AnchorTokens.spaceGutterPhone,
-              0,
-              AnchorTokens.spaceGutterPhone,
-              density.space12,
-            ),
+            padding: gutters.copyWith(bottom: density.space12),
             child: NoteMetaLine(
               note: note,
               appearance: appearance,
@@ -610,14 +745,10 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
             ),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(
-            AnchorTokens.spaceGutterPhone,
-            0,
-            AnchorTokens.spaceGutterPhone,
-            density.space16,
-          ),
+          padding: gutters.copyWith(bottom: density.space16),
           child: NoteTagRow(
-            note: note,
+            tagIds: _draft.tagIds,
+            reminder: note?.reminder,
             appearance: appearance,
             readOnly: isTrashed,
             onAdd: _addTags,
@@ -639,30 +770,37 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
           builder: (context, showsEmptyNoteActions, editor) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AnchorTokens.spaceGutterPhone,
-                  AnchorTokens.space4,
-                  AnchorTokens.spaceGutterPhone,
-                  0,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: showsEmptyNoteActions
-                        ? 40
-                        : 140, // off-scale: spacer
+              Stack(
+                children: [
+                  Padding(
+                    padding: gutters.copyWith(top: AnchorTokens.space4),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: showsEmptyNoteActions
+                            ? 40
+                            : 140, // off-scale: spacer
+                      ),
+                      child: editor,
+                    ),
                   ),
-                  child: editor,
-                ),
+                  for (final isLeft in [true, false])
+                    Positioned(
+                      left: isLeft ? 0 : null,
+                      right: isLeft ? null : 0,
+                      top: 0,
+                      bottom: 0,
+                      width: isLeft ? gutters.left : gutters.right,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (details) =>
+                            _editor?.tapBeside(details.globalPosition),
+                      ),
+                    ),
+                ],
               ),
               if (showsEmptyNoteActions)
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    AnchorTokens.spaceGutterPhone,
-                    density.space16,
-                    AnchorTokens.spaceGutterPhone,
-                    0,
-                  ),
+                  padding: gutters.copyWith(top: density.space16),
                   child: EmptyNoteActions(
                     appearance: appearance,
                     onChecklist: () =>
@@ -735,7 +873,7 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) _draft.flushOnLeave();
+        if (didPop) _draft.leave();
       },
       child: Material(
         type: MaterialType.transparency,
@@ -804,31 +942,26 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen>
               ),
             ),
             if (_isReadOnly && note != null && !note.isDeleted)
-              Positioned(
-                left: AnchorTokens.spaceGutterPhone,
-                right: AnchorTokens.spaceGutterPhone,
+              PositionedBottomBar(
                 bottom: safeBottom + 8,
-                child: BottomBarFrame(
-                  bottom: safeBottom + 8,
-                  onHeightChanged: (height) =>
-                      setState(() => _readOnlyBarHeight = height),
-                  child: AnimatedBuilder(
-                    animation: _nudge,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(
-                        math.sin(_nudge.value * math.pi * 6) *
-                            6 *
-                            (1 - _nudge.value),
-                        0,
-                      ),
-                      child: child,
+                onHeightChanged: (height) =>
+                    setState(() => _readOnlyBarHeight = height),
+                child: AnimatedBuilder(
+                  animation: _nudge,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(
+                      math.sin(_nudge.value * math.pi * 6) *
+                          6 *
+                          (1 - _nudge.value),
+                      0,
                     ),
-                    child: ReadOnlyBottomBar(
-                      note: note,
-                      appearance: appearance,
-                      onRestore: _restoreFromTrash,
-                      onDeleteForever: _deleteForever,
-                    ),
+                    child: child,
+                  ),
+                  child: ReadOnlyBottomBar(
+                    note: note,
+                    appearance: appearance,
+                    onRestore: _restoreFromTrash,
+                    onDeleteForever: _deleteForever,
                   ),
                 ),
               ),

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/springs.dart';
 import '../../../../core/theme/tokens/anchor_tokens.dart';
@@ -84,7 +84,7 @@ class _NoteCardState extends State<NoteCard>
         (widget.layout == CardLayout.list && note.updatedAt != null
             ? shortDayLabel(note.updatedAt!.toLocal(), l10n)
             : null);
-    final label = [
+    final label = l10n.joinSentences([
       displayTitleOf(note.title, l10n),
       if (snippet.isNotEmpty)
         snippet.length > 120 ? '${snippet.substring(0, 120)}…' : snippet,
@@ -97,7 +97,7 @@ class _NoteCardState extends State<NoteCard>
         l10n.shareSharedWithCount(note.shareIds!.length),
       if (!note.isSynced) l10n.cardNotSynced,
       ?date,
-    ].join('. ');
+    ]);
 
     final card = ValueListenableBuilder<Set<String>>(
       valueListenable: CardRegistry.leaving,

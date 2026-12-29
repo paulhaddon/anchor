@@ -3,11 +3,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 
 import '../../domain/note_blocks.dart';
+import 'checklist_lines.dart';
 import 'document_lines.dart';
 import 'line_kind.dart';
 
 /// Notes store a highlight's name, never a color.
 const String highlightKey = 'highlight';
+
+/// What Clear formatting takes off; links and line styles stay.
+final List<String> textStyleKeys = [
+  Attribute.bold.key,
+  Attribute.italic.key,
+  Attribute.underline.key,
+  Attribute.strikeThrough.key,
+  Attribute.inlineCode.key,
+  highlightKey,
+];
 
 /// The highlight attribute for [name]; null removes it.
 Attribute<String?> highlightAttribute(String? name) =>
@@ -30,6 +41,14 @@ LineKind lineKindOf(Map<String, dynamic>? attributes) {
 
 LineKind lineKindOfLine(Line line) => lineKindOf(line.style.toJson());
 
+Map<String, dynamic> lineAttributesChange(
+  LineKind kind,
+  Map<String, dynamic>? current,
+) => {
+  for (final MapEntry(:key, :value) in lineAttributesOf(kind).entries)
+    if (value != null || (current?.containsKey(key) ?? false)) key: value,
+};
+
 Map<String, dynamic> lineAttributesOf(LineKind kind) => {
   Attribute.header.key: switch (kind) {
     LineKind.h1 => 1,
@@ -47,6 +66,9 @@ Map<String, dynamic> lineAttributesOf(LineKind kind) => {
   Attribute.codeBlock.key: kind == LineKind.code ? true : null,
   if (!kind.isList) Attribute.indent.key: null,
 };
+
+bool _isBlankText(ParsedLine line) =>
+    line.length == 1 && lineKindOf(line.newlineAttributes) == LineKind.text;
 
 extension EditorFormat on QuillController {
   Style get _style => getSelectionStyle();
@@ -68,24 +90,23 @@ extension EditorFormat on QuillController {
     final isAll = touched.every(
       (line) => lineKindOf(line.newlineAttributes) == kind,
     );
-    final attributes = lineAttributesOf(isAll ? LineKind.text : kind);
+    final target = isAll ? LineKind.text : kind;
     final change = Delta();
     var cursor = 0;
     for (final line in touched) {
+      final attributes = lineAttributesChange(target, line.newlineAttributes);
+      if (attributes.isEmpty) continue;
       final newline = line.startOffset + line.length - 1;
       if (newline > cursor) change.retain(newline - cursor);
       change.retain(1, attributes);
       cursor = newline + 1;
     }
+    if (change.isEmpty) return;
     compose(change, selection, ChangeSource.local);
   }
 
   void startLineAtTop(LineKind kind) {
-    final first = parseDocumentLines(document).first;
-    final isBlank =
-        first.length == 1 &&
-        lineKindOf(first.newlineAttributes) == LineKind.text;
-    if (!isBlank) {
+    if (!_isBlankText(parseDocumentLines(document).first)) {
       // Composed as is: Quill's insert rules would copy line 1's style.
       compose(Delta()..insert('\n'), selection, ChangeSource.local);
     }
@@ -129,12 +150,80 @@ extension EditorFormat on QuillController {
     return text.substring(0, text.length - 1);
   }
 
+  /// False when Backspace should join the line to the one above. Puts the caret
+  /// at the start of the line otherwise.
+  bool handleBackspaceAtLineStart(int offset) {
+    final query = document.queryChild(offset);
+    if (query.node is! Line || query.offset != 0) return false;
+    final lines = parseDocumentLines(document);
+    final index = lineIndexAt(lines, offset);
+    if (index < 0 || lines[index].startOffset != offset) return false;
+    final line = lines[index];
+    final kind = lineKindOf(line.newlineAttributes);
+    if (kind == LineKind.text) return false;
+    final Delta change;
+    var caret = offset;
+    if (index == 1 && _isBlankText(lines.first)) {
+      // Phone keyboards may send nothing for Backspace on the first line.
+      change = Delta()..delete(1);
+      caret = 0;
+    } else if (kind.isList && line.indent > 0) {
+      change = buildListIndentDelta(lines, offset, offset, increase: false)!;
+    } else if (kind == LineKind.code &&
+        index > 0 &&
+        lineKindOf(lines[index - 1].newlineAttributes) == LineKind.code) {
+      return false;
+    } else {
+      change = Delta()
+        ..retain(line.startOffset + line.length - 1)
+        ..retain(
+          1,
+          lineAttributesChange(LineKind.text, line.newlineAttributes),
+        );
+    }
+    compose(change, selection, ChangeSource.local);
+    updateSelection(TextSelection.collapsed(offset: caret), ChangeSource.local);
+    return true;
+  }
+
   bool isOn(Attribute attribute) => _style.isOn(attribute);
 
   void toggleInline(Attribute attribute) {
     formatSelection(
       isOn(attribute) ? Attribute.clone(attribute, null) : attribute,
     );
+  }
+
+  /// Any text style in the selection, or on the text typed at the caret.
+  bool get hasTextStyle {
+    bool hasStyle(Style style) =>
+        style.attributes.keys.any(textStyleKeys.contains);
+    if (lineKind == LineKind.code) return false;
+    if (selection.isCollapsed) return hasStyle(_style);
+    return getAllSelectionStyles().any(hasStyle);
+  }
+
+  void clearTextStyles() {
+    if (selection.isCollapsed) {
+      for (final key in textStyleKeys) {
+        if (_style.attributes[key] case final attribute?) {
+          formatSelection(Attribute.clone(attribute, null));
+        }
+      }
+      return;
+    }
+    final off = {for (final key in textStyleKeys) key: null};
+    final text = document.getPlainText(
+      selection.start,
+      selection.end - selection.start,
+    );
+    // A line break takes line styles only.
+    final change = Delta()..retain(selection.start);
+    for (final part in text.split('\n').indexed) {
+      if (part.$1 > 0) change.retain(1);
+      if (part.$2.isNotEmpty) change.retain(part.$2.length, off);
+    }
+    compose(change, selection, ChangeSource.local);
   }
 
   /// Null unless all of the selection has the same one.
@@ -156,17 +245,83 @@ extension EditorFormat on QuillController {
 
   int get indentLevel => _style.attributes.indentLevel;
 
-  void appendLine(LineKind kind) {
-    final end = document.length - 1;
-    final lastLineEmpty =
-        document.toPlainText().endsWith('\n\n') ||
-        document.toPlainText().trim().isEmpty;
-    if (!lastLineEmpty) {
-      replaceText(end, 0, '\n', TextSelection.collapsed(offset: end + 1));
-    } else {
-      updateSelection(TextSelection.collapsed(offset: end), ChangeSource.local);
+  /// Opens the item Enter has just made in a checked one, with [caret] after
+  /// the line break. Null when Enter was in any other line.
+  Delta? openItemAfterEnter(int caret, {required bool isSorted}) {
+    if (!_isCheckedAt(caret) || !_isCheckedAt(caret - 1)) return null;
+    final lines = parseDocumentLines(document);
+    final below = lineIndexAt(lines, caret);
+    if (lines[below].startOffset != caret) return null;
+    // Enter at an item's start makes the empty one above it.
+    final isAbove = lines[below - 1].length == 1 && lines[below].length > 1;
+    final (:change, :start) = buildOpenItemDelta(
+      document,
+      lines,
+      isAbove ? below - 1 : below,
+      isSorted: isSorted,
+    );
+    final typingStyle = toggledStyle;
+    compose(change, selection, ChangeSource.local);
+    if (isSorted || !isAbove) {
+      updateSelection(
+        TextSelection.collapsed(offset: start),
+        ChangeSource.local,
+      );
     }
-    setLineKind(kind);
+    toggledStyle = typingStyle;
+    return change;
+  }
+
+  bool _isCheckedAt(int offset) {
+    final line = document.queryChild(offset).node;
+    return line is Line &&
+        line.style.attributes[Attribute.list.key]?.value ==
+            Attribute.checked.value;
+  }
+
+  /// Puts the caret on a new empty line of [kind] at the end of the note. A
+  /// new checklist item goes above the checked items that end it.
+  void appendLine(LineKind kind) {
+    final lines = parseDocumentLines(document);
+    var at = lines.length;
+    if (kind == LineKind.checklist) {
+      while (at > 0 && lines[at - 1].isChecked) {
+        at--;
+      }
+    }
+    final ParsedLine line;
+    if (at == lines.length && lines.last.length == 1) {
+      line = lines.last;
+    } else {
+      // Composed as is: Quill's insert rules would copy the line's style.
+      final offset = at == lines.length
+          ? lines.last.startOffset + lines.last.length - 1
+          : lines[at].startOffset;
+      compose(
+        Delta()
+          ..retain(offset)
+          ..insert(
+            '\n',
+            at == lines.length ? lines.last.newlineAttributes : null,
+          ),
+        selection,
+        ChangeSource.local,
+      );
+      line = parseDocumentLines(document)[at];
+    }
+    final caret = TextSelection.collapsed(offset: line.startOffset);
+    final change = lineAttributesChange(kind, line.newlineAttributes);
+    if (change.isNotEmpty) {
+      compose(
+        Delta()
+          ..retain(line.startOffset + line.length - 1)
+          ..retain(1, change),
+        caret,
+        ChangeSource.local,
+      );
+    }
+    // compose keeps the old caret where it was.
+    updateSelection(caret, ChangeSource.local);
   }
 }
 

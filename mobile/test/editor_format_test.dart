@@ -166,6 +166,51 @@ void main() {
       expect(controller.lineKind, LineKind.numbered);
       expect(lineAttributes(controller, 0), {'list': 'ordered'});
     });
+
+    List<String> shapeOf(Document document) => [
+      for (final node in document.root.children)
+        if (node is Block)
+          'block ${node.style.toJson()}: ${node.children.length} lines'
+        else
+          'line ${node.style.toJson()}',
+    ];
+
+    test('leaves the note shaped as it is when it opens again, from any '
+        'kind to any kind', () {
+      for (final from in LineKind.values) {
+        final style = lineAttributesChange(from, null);
+        for (final to in LineKind.values) {
+          final controller = controllerAt(2, [
+            {'insert': 'top'},
+            {'insert': '\n', if (style.isNotEmpty) 'attributes': style},
+            {'insert': 'end\n'},
+          ]);
+
+          controller.setLineKind(to);
+
+          final reopened = Document.fromJson(
+            controller.document.toDelta().toJson(),
+          );
+          expect(
+            shapeOf(controller.document),
+            shapeOf(reopened),
+            reason: '$from to $to',
+          );
+        }
+      }
+    });
+
+    test('a quote or code line turned to text can join the title again', () {
+      for (final from in [LineKind.quote, LineKind.code]) {
+        final controller = controllerAt(2, [
+          {'insert': 'top'},
+          {'insert': '\n', 'attributes': lineAttributesChange(from, null)},
+          {'insert': 'end\n'},
+        ])..setLineKind(from);
+
+        expect(controller.removeFirstLine(), 'top', reason: '$from');
+      }
+    });
   });
 
   group('toggleInline', () {
@@ -212,6 +257,88 @@ void main() {
 
       expect(controller.indentLevel, 0);
       expect(lineAttributes(controller, 1), isNull);
+    });
+  });
+
+  group('clearTextStyles', () {
+    const styled = [
+      {'insert': 'Plan'},
+      {
+        'insert': '\n',
+        'attributes': {'header': 2},
+      },
+      {
+        'insert': 'run',
+        'attributes': {'bold': true, 'italic': true},
+      },
+      {'insert': ' '},
+      {
+        'insert': 'npm test',
+        'attributes': {'code': true, 'highlight': 'green'},
+      },
+      {'insert': ' on '},
+      {
+        'insert': 'the site',
+        'attributes': {'link': 'https://example.com', 'underline': true},
+      },
+      {'insert': '\n'},
+    ];
+
+    test('takes off the text styles and keeps links and line styles', () {
+      final controller = controllerAt(5, styled)
+        ..updateSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 29),
+          ChangeSource.local,
+        );
+      expect(controller.hasTextStyle, isTrue);
+
+      controller.clearTextStyles();
+
+      expect(controller.document.toDelta().toJson(), [
+        {'insert': 'Plan'},
+        {
+          'insert': '\n',
+          'attributes': {'header': 2},
+        },
+        {'insert': 'run npm test on '},
+        {
+          'insert': 'the site',
+          'attributes': {'link': 'https://example.com'},
+        },
+        {'insert': '\n'},
+      ]);
+      expect(controller.hasTextStyle, isFalse);
+    });
+
+    test('at the caret, turns off what the next typing gets', () {
+      final controller = controllerAt(8, styled);
+      expect(controller.hasTextStyle, isTrue);
+
+      controller.clearTextStyles();
+      controller.replaceText(
+        8,
+        0,
+        'x',
+        const TextSelection.collapsed(offset: 9),
+      );
+
+      expect(controller.document.toDelta().toJson()[2], {
+        'insert': 'run',
+        'attributes': {'bold': true, 'italic': true},
+      });
+      expect(controller.document.toDelta().toJson()[3], {'insert': 'x '});
+    });
+
+    test('finds nothing to clear in plain text or a code block', () {
+      expect(controllerAt(1).hasTextStyle, isFalse);
+      final code = controllerAt(1, [
+        {'insert': 'x = 1'},
+        {
+          'insert': '\n',
+          'attributes': {'code-block': true},
+        },
+      ]);
+      expect(code.hasTextStyle, isFalse);
     });
   });
 }

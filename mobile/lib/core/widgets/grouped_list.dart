@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:lucide_icons_flutter/lucide_icons_500.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../motion/haptics.dart';
 import '../motion/springs.dart';
 import '../theme/app_typography.dart';
@@ -75,7 +76,8 @@ class GroupedList extends StatelessWidget {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       final row = children[i];
-      if (i > 0 && _isRow(children[i - 1])) {
+      final isJoined = row is GroupedListRow && row.isJoinedToRowAbove;
+      if (i > 0 && _isRow(children[i - 1]) && !isJoined) {
         final indent = switch (row) {
           GroupedListTile(icon: null, leading: null) ||
           SwitchRow(icon: null) ||
@@ -108,6 +110,9 @@ abstract class GroupedListRow extends StatelessWidget {
   const GroupedListRow({super.key});
 
   double get dividerStart;
+
+  /// Part of the row above, with no line between them.
+  bool get isJoinedToRowAbove => false;
 }
 
 class GroupedListTile extends StatelessWidget {
@@ -119,6 +124,7 @@ class GroupedListTile extends StatelessWidget {
     this.leading,
     this.leadingWidth = AnchorTokens.sizeIconMedium,
     this.value,
+    this.isValueWarning = false,
     this.trailing,
     this.onTap,
     this.showChevron = false,
@@ -144,6 +150,8 @@ class GroupedListTile extends StatelessWidget {
   /// How wide [leading] is, so the line above the row starts at its text.
   final double leadingWidth;
   final String? value;
+
+  final bool isValueWarning;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool showChevron;
@@ -199,7 +207,9 @@ class GroupedListTile extends StatelessWidget {
               Text(
                 value!,
                 style: AppTypography.secondary.tabular.copyWith(
-                  color: colors.appMuted,
+                  color: isValueWarning
+                      ? colors.statusWarnText
+                      : colors.appMuted,
                 ),
               ),
             ],
@@ -394,7 +404,7 @@ class SectionHeader extends StatelessWidget {
     final style = AppTypography.label.copyWith(color: colors.appMuted);
     final label = Semantics(
       header: true,
-      label: count == null ? null : '$text, $count',
+      label: count == null ? null : context.l10n.joinList([text, '$count']),
       excludeSemantics: count != null,
       child: Row(
         mainAxisSize: MainAxisSize.min,

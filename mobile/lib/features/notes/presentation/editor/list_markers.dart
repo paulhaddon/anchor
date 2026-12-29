@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:lucide_icons_flutter/lucide_icons_600.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/springs.dart';
 import '../../../../core/theme/context_extensions.dart';
@@ -25,6 +25,8 @@ extension ListSpacing on NoteTypography {
 const double _checkboxInset = 2; // off-scale: the checkbox column
 
 const double _checkboxSize = 22; // off-scale: the note's checkbox
+
+const double _checkboxTargetEnd = 28; // off-scale: the checkbox column
 
 /// Quill rebuilds every line on each change; an identical widget skips it.
 class ListMarkerCache {
@@ -115,9 +117,10 @@ Widget? buildListMarker(
   if (config.attrs.isChecklist) {
     final enabled = (config.enabled ?? true) && canEdit;
     final boxLeft = left + _checkboxInset;
+    final targetRight = left + _checkboxTargetEnd;
     final targetLeft = math.max(
       0.0,
-      boxLeft + (_checkboxSize - AnchorTokens.sizeControlMedium) / 2,
+      targetRight - AnchorTokens.sizeTargetTouch,
     );
     final targetHeight = lineHeight + 2 * listLinePadding;
     final boxTop = listLinePadding + (lineHeight - _checkboxSize) / 2;
@@ -137,7 +140,7 @@ Widget? buildListMarker(
       markerRect: Rect.fromLTWH(
         targetLeft,
         -listLinePadding,
-        AnchorTokens.sizeControlMedium,
+        targetRight - targetLeft,
         targetHeight,
       ),
       row: row,

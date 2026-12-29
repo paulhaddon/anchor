@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   clampLineHeight,
   LINE_HEIGHT_MAX,
@@ -10,13 +11,14 @@ import {
 import { Row, SaveStatus, Section, useSaveStatus } from "./settings-blocks";
 
 export function LineHeightSection() {
+  const t = useTranslations();
   const lineHeight = usePreferencesStore((state) => state.editor.lineHeight);
   const setEditorPreference = usePreferencesStore(
     (state) => state.setEditorPreference,
   );
   const [saveStatus, setSaveStatus] = useSaveStatus();
   return (
-    <Section id="line-height" title="Line height">
+    <Section id="line-height" title={t("settingsLineHeight")}>
       <Row className="grid justify-items-center gap-2">
         <output
           htmlFor="line-height-slider"
@@ -27,7 +29,7 @@ export function LineHeightSection() {
         <input
           id="line-height-slider"
           type="range"
-          aria-label="Line height"
+          aria-label={t("settingsLineHeight")}
           min={LINE_HEIGHT_MIN}
           max={LINE_HEIGHT_MAX}
           step={LINE_HEIGHT_STEP}
@@ -47,10 +49,10 @@ export function LineHeightSection() {
       </Row>
       <Row aria-hidden className="grid items-start gap-0">
         <p className="m-0 text-body" style={{ lineHeight }}>
-          Line 1
+          {t("settingsLineHeightLine1")}
         </p>
         <p className="m-0 text-body" style={{ lineHeight }}>
-          Line 2
+          {t("settingsLineHeightLine2")}
         </p>
       </Row>
     </Section>

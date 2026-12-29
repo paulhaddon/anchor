@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/widgets/choice_sheet.dart';
 import '../../../../l10n/l10n.dart';
@@ -12,6 +12,7 @@ Future<NoteAction?> showNoteMoreSheet(
   required bool isArchived,
   required bool canSeeHistory,
   required int shareCount,
+  bool canCopy = true,
   bool hasChecklist = false,
   bool hasCheckedItems = false,
 }) {
@@ -39,6 +40,12 @@ Future<NoteAction?> showNoteMoreSheet(
           icon: LucideIcons.history,
           label: l10n.actionHistory,
           showChevron: true,
+        ),
+      if (canCopy)
+        SheetChoice(
+          value: NoteAction.copy,
+          icon: LucideIcons.copyPlus,
+          label: l10n.actionMakeCopy,
         ),
       null,
       if (hasChecklist) ...[

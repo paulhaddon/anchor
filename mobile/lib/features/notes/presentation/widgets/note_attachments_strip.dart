@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/motion/animated_resize.dart';
 import '../../../../core/motion/haptics.dart';
@@ -154,10 +154,12 @@ class _NoteAttachmentsStripState extends ConsumerState<NoteAttachmentsStrip> {
                     height: AttachmentTile.height + 8,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
+                      padding:
+                          const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          ) +
+                          context.safeSides,
                       physics: const BouncingScrollPhysics(),
                       itemCount: tiles.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),

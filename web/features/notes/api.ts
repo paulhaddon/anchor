@@ -31,6 +31,12 @@ export async function createNote(data: CreateNoteDto): Promise<Note> {
   return api.post("api/notes", { json: data }).json<Note>();
 }
 
+export async function copyNote(id: string, copyId: string): Promise<Note> {
+  return api
+    .post(`api/notes/${id}/copy`, { json: { id: copyId } })
+    .json<Note>();
+}
+
 function isWorthAnotherTry(httpStatus: number): boolean {
   return httpStatus >= 500 || httpStatus === 408 || httpStatus === 429;
 }
@@ -83,6 +89,16 @@ export function flushNoteUpdate(id: string, data: UpdateNoteDto): void {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body,
+  }).catch(() => {});
+}
+
+/** For pagehide: the delete outlives the page. */
+export function flushPermanentDelete(id: string): void {
+  const token = getAccessToken();
+  void fetch(`/api/notes/${id}/permanent`, {
+    method: "DELETE",
+    keepalive: true,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   }).catch(() => {});
 }
 

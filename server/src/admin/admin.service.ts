@@ -7,6 +7,12 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { OidcConfigService } from '../auth/oidc/oidc-config.service';
+import { UserDeletionService } from '../users/user-deletion.service';
+import { McpSettingsService } from '../mcp/mcp-settings.service';
+import { SessionService } from '../auth/sessions/session.service';
+import { TwoFactorPolicyService } from '../auth/two-factor/two-factor-policy.service';
+import { TwoFactorService } from '../auth/two-factor/two-factor.service';
+import type { TwoFactorPolicy } from '../auth/two-factor/two-factor.constants';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { NoteState } from 'src/generated/prisma/enums';
@@ -15,6 +21,8 @@ import type { Prisma } from 'src/generated/prisma/client';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { BCRYPT_SALT_ROUNDS } from '../auth/constants/auth.constants';
+import { coded } from '../common/errors/coded';
+import { ErrorCode } from '../common/errors/error-code';
 
 @Injectable()
 export class AdminService {
@@ -22,6 +30,11 @@ export class AdminService {
     private prisma: PrismaService,
     private settingsService: SettingsService,
     private oidcConfigService: OidcConfigService,
+    private userDeletionService: UserDeletionService,
+    private mcpSettings: McpSettingsService,
+    private twoFactorService: TwoFactorService,
+    private twoFactorPolicy: TwoFactorPolicyService,
+    private sessions: SessionService,
   ) {}
 
   async getStats() {
@@ -55,6 +68,14 @@ export class AdminService {
     return this.settingsService.getRegistrationSettings();
   }
 
+  getMcpSettings() {
+    return this.mcpSettings.getSettings();
+  }
+
+  updateMcpSettings(enabled: boolean) {
+    return this.mcpSettings.setEnabled(enabled);
+  }
+
   async findUsers(
     skip = 0,
     take = 50,
@@ -85,6 +106,8 @@ export class AdminService {
           isAdmin: true,
           status: true,
           oidcSubject: true,
+          password: true,
+          totpEnabledAt: true,
           createdAt: true,
           updatedAt: true,
           _count: {
@@ -102,10 +125,14 @@ export class AdminService {
       this.prisma.user.count({ where }),
     ]);
 
-    const usersWithAuthMethod = users.map(({ oidcSubject, ...rest }) => ({
-      ...rest,
-      authMethod: oidcSubject ? ('oidc' as const) : ('local' as const),
-    }));
+    const usersWithAuthMethod = users.map(
+      ({ oidcSubject, password, totpEnabledAt, ...rest }) => ({
+        ...rest,
+        authMethod: oidcSubject ? ('oidc' as const) : ('local' as const),
+        hasPassword: !!password,
+        twoFactor: totpEnabledAt ? ('totp' as const) : ('none' as const),
+      }),
+    );
 
     return {
       users: usersWithAuthMethod,
@@ -113,6 +140,26 @@ export class AdminService {
       skip,
       take,
     };
+  }
+
+  getTwoFactorSettings() {
+    return this.twoFactorPolicy.settings();
+  }
+
+  updateTwoFactorPolicy(policy: TwoFactorPolicy, actingUserId: string) {
+    return this.twoFactorPolicy.set(policy, actingUserId);
+  }
+
+  async resetTwoFactor(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      throw coded(
+        new NotFoundException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
+    }
+    await this.twoFactorService.reset(id);
+    return { message: 'Two-factor reset' };
   }
 
   async getPendingUsers() {
@@ -146,7 +193,10 @@ export class AdminService {
     });
 
     if (existingUser) {
-      throw new ConflictException('User already exists');
+      throw coded(
+        new ConflictException('User already exists'),
+        ErrorCode.USER_EXISTS,
+      );
     }
 
     const hashedPassword = await bcrypt.hash(
@@ -184,7 +234,10 @@ export class AdminService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw coded(
+        new NotFoundException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
     }
 
     // Check if email is being changed and if it's already taken
@@ -194,21 +247,30 @@ export class AdminService {
       });
 
       if (existingUser) {
-        throw new ConflictException('Email already in use');
+        throw coded(
+          new ConflictException('Email already in use'),
+          ErrorCode.EMAIL_IN_USE,
+        );
       }
     }
 
     // Demotion safety: cannot remove admin status from current user or the last admin
     if (updateUserDto.isAdmin === false) {
       if (id === currentUserId) {
-        throw new BadRequestException('Cannot change your own admin status');
+        throw coded(
+          new BadRequestException('Cannot change your own admin status'),
+          ErrorCode.OWN_ADMIN_STATUS,
+        );
       }
       const adminCount = await this.prisma.user.count({
         where: { isAdmin: true },
       });
       if (adminCount === 1) {
-        throw new BadRequestException(
-          'Cannot remove admin status from the last admin user',
+        throw coded(
+          new BadRequestException(
+            'Cannot remove admin status from the last admin user',
+          ),
+          ErrorCode.LAST_ADMIN,
         );
       }
     }
@@ -241,7 +303,10 @@ export class AdminService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw coded(
+        new NotFoundException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
     }
 
     if (user.isAdmin) {
@@ -251,14 +316,14 @@ export class AdminService {
       });
 
       if (adminCount === 1) {
-        throw new BadRequestException('Cannot delete the last admin user');
+        throw coded(
+          new BadRequestException('Cannot delete the last admin user'),
+          ErrorCode.LAST_ADMIN,
+        );
       }
     }
 
-    // Delete user - notes and tags will be cascade deleted by database constraint
-    await this.prisma.user.delete({
-      where: { id },
-    });
+    await this.userDeletionService.deleteUser(id);
 
     return { message: 'User deleted successfully' };
   }
@@ -269,7 +334,10 @@ export class AdminService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw coded(
+        new NotFoundException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
     }
 
     // Generate secure random password if not provided
@@ -283,9 +351,12 @@ export class AdminService {
 
     const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
 
-    await this.prisma.user.update({
-      where: { id },
-      data: { password: hashedPassword },
+    await this.prisma.$transaction(async (tx) => {
+      await this.sessions.endAll(tx, id);
+      await tx.user.update({
+        where: { id },
+        data: { password: hashedPassword },
+      });
     });
 
     // Return the new password (only if it was auto-generated)
@@ -303,11 +374,17 @@ export class AdminService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw coded(
+        new NotFoundException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
     }
 
     if (user.status !== UserStatus.pending) {
-      throw new BadRequestException('User is not pending approval');
+      throw coded(
+        new BadRequestException('User is not pending approval'),
+        ErrorCode.USER_NOT_PENDING,
+      );
     }
 
     const updatedUser = await this.prisma.user.update({
@@ -333,11 +410,17 @@ export class AdminService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw coded(
+        new NotFoundException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
     }
 
     if (user.status !== UserStatus.pending) {
-      throw new BadRequestException('User is not pending approval');
+      throw coded(
+        new BadRequestException('User is not pending approval'),
+        ErrorCode.USER_NOT_PENDING,
+      );
     }
 
     // Delete the user
@@ -360,6 +443,7 @@ export class AdminService {
     clientSecret?: string;
     clearClientSecret?: boolean;
     disableInternalAuth?: boolean;
+    syncSignOut?: boolean;
   }) {
     const { clearClientSecret, ...rest } = settings;
     const toSet = { ...rest };

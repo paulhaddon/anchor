@@ -4,6 +4,13 @@ import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AuthConfig } from '../config/configuration';
+import { coded } from '../common/errors/coded';
+import { ErrorCode } from '../common/errors/error-code';
+import {
+  hasSessionEnded,
+  sessionCheckSelect,
+  type SessionClaims,
+} from './sessions/session-version';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -19,8 +26,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub: string }) {
-    const user = await this.prisma.user.findUnique({
+  async validate(payload: { sub: string } & SessionClaims) {
+    const row = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
         id: true,
@@ -31,18 +38,36 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         status: true,
         createdAt: true,
         updatedAt: true,
+        ...sessionCheckSelect(payload),
       },
     });
 
-    if (!user) {
-      throw new UnauthorizedException('User not found');
+    if (!row) {
+      throw coded(
+        new UnauthorizedException('User not found'),
+        ErrorCode.USER_NOT_FOUND,
+      );
+    }
+    const { sessionVersion, refreshTokens, ...user } = row;
+
+    if (hasSessionEnded(payload, { sessionVersion, refreshTokens })) {
+      throw coded(
+        new UnauthorizedException('Session ended'),
+        ErrorCode.TOKEN_INVALID,
+      );
     }
 
     // Reject pending users
     if (user.status === 'pending') {
-      throw new UnauthorizedException('Account pending approval');
+      throw coded(
+        new UnauthorizedException('Account pending approval'),
+        ErrorCode.ACCOUNT_PENDING,
+      );
     }
 
-    return user;
+    return {
+      ...user,
+      sessionId: typeof payload.sid === 'string' ? payload.sid : undefined,
+    };
   }
 }

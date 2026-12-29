@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/links/link_utils.dart';
 import '../../../../core/motion/springs.dart';
+import '../../../../core/theme/context_extensions.dart';
 import '../../../../core/theme/tokens/anchor_tokens.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/bottom_bar_frame.dart';
@@ -124,6 +125,7 @@ class EditorOverlay extends StatelessWidget {
       lastHighlight: this.controller.highlight,
       canUndo: isTitleFocused ? history.canUndo : controller.hasUndo,
       canRedo: isTitleFocused ? history.canRedo : controller.hasRedo,
+      canClear: !isTitleFocused && controller.hasTextStyle,
     );
   }
 
@@ -156,10 +158,13 @@ class EditorOverlay extends StatelessWidget {
       case EditorTool.bold ||
           EditorTool.italic ||
           EditorTool.underline ||
-          EditorTool.strikethrough:
+          EditorTool.strikethrough ||
+          EditorTool.code:
         controller.toggleInline(
           _inlineFormats.firstWhere((format) => format.$1 == tool).$2,
         );
+      case EditorTool.clearFormatting:
+        controller.clearTextStyles();
       case EditorTool.highlight:
         this.controller.useHighlight();
       case EditorTool.link:
@@ -216,6 +221,7 @@ const _inlineFormats = [
   (EditorTool.italic, Attribute.italic),
   (EditorTool.underline, Attribute.underline),
   (EditorTool.strikethrough, Attribute.strikeThrough),
+  (EditorTool.code, Attribute.inlineCode),
 ];
 
 class _EditorToolbarView extends StatefulWidget {
@@ -434,7 +440,7 @@ class _SlashMenuLayer extends StatelessWidget {
         return Stack(
           children: [
             Positioned(
-              left: AnchorTokens.spaceGutterPhone,
+              left: AnchorTokens.spaceGutterPhone + context.safeSides.left,
               bottom: bottom,
               child: _SlashMenuSlot(
                 editor: editor,

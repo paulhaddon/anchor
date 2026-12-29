@@ -3,23 +3,24 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/logging/app_logger.dart';
 import '../core/logging/log_tags.dart';
+import '../core/network/custom_headers.dart';
 import '../core/storage/clear_storage_on_new_install.dart';
 import '../core/storage/preferences_repository.dart';
 import '../core/storage/storage_keys.dart';
 import '../core/theme/display_density.dart';
 import '../core/theme/note_typography.dart';
-import '../features/home_widget/data/home_widget_payload.dart';
+import '../features/home_widget/domain/widget_links.dart';
 import '../features/reminders/presentation/notification_launch.dart';
 import '../features/settings/domain/editor_preferences.dart';
 import 'app_bootstrap.dart';
@@ -117,6 +118,16 @@ Future<AppBootstrap> initializeApp({
   final notificationRoute = await _notificationLaunchRoute();
 
   final serverUrl = await storage.read(key: StorageKeys.serverUrl);
+  final allowSelfSignedCert = await _readSetting(
+    preferences.getAllowSelfSignedCert,
+    fallback: false,
+    name: 'the self-signed setting',
+  );
+  final customHeaders = await _readSetting(
+    preferences.getCustomHeaders,
+    fallback: const <CustomHeader>[],
+    name: 'the custom headers',
+  );
   final accessToken = await storage.read(key: StorageKeys.accessToken);
   final String initialRoute;
   if (serverUrl == null || serverUrl.isEmpty) {
@@ -136,7 +147,27 @@ Future<AppBootstrap> initializeApp({
     openArchivedTags: await preferences.getOpenArchivedTags(),
     userId: userId,
     initialRoute: initialRoute,
+    serverUrl: serverUrl,
+    allowSelfSignedCert: allowSelfSignedCert,
+    customHeaders: customHeaders,
   );
+}
+
+Future<T> _readSetting<T>(
+  Future<T> Function() read, {
+  required T fallback,
+  required String name,
+}) async {
+  try {
+    return await read();
+  } catch (error) {
+    AppLogger.instance.warn(
+      LogTags.settings,
+      'Reading $name failed',
+      error: error,
+    );
+    return fallback;
+  }
 }
 
 Future<String?> _notificationLaunchRoute() async {
@@ -154,10 +185,10 @@ Future<String?> _notificationLaunchRoute() async {
 }
 
 Future<String?> _widgetLaunchRoute() async {
-  if (!Platform.isAndroid) return null;
+  if (!Platform.isAndroid && !Platform.isIOS) return null;
   try {
     final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
-    return homeWidgetRouteForUri(uri);
+    return widgetRouteFor(uri, nonce: DateTime.now().microsecondsSinceEpoch);
   } catch (_) {
     return null;
   }

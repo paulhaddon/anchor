@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:anchor/app/router/app_routes.dart';
 import 'package:anchor/core/network/connectivity_provider.dart';
 import 'package:anchor/core/network/server_config_provider.dart';
 import 'package:anchor/core/session/active_user_id_provider.dart';
 import 'package:anchor/core/storage/preferences_repository.dart';
+import 'package:anchor/core/theme/legacy_material_bridge.dart';
 import 'package:anchor/core/widgets/app_snackbar.dart';
 import 'package:anchor/core/widgets/grouped_list.dart';
 import 'package:anchor/features/notes/data/repository/note_attachments_repository.dart';
 import 'package:anchor/features/notes/data/repository/notes_repository.dart';
 import 'package:anchor/features/notes/domain/note.dart';
+import 'package:anchor/features/notes/domain/note_attachment.dart';
 import 'package:anchor/features/notes/presentation/editor/document_lines.dart';
 import 'package:anchor/features/notes/presentation/editor/editor_format.dart';
 import 'package:anchor/features/notes/presentation/editor/editor_tool_button.dart';
@@ -20,21 +23,22 @@ import 'package:anchor/features/notes/presentation/editor/rich_text_editor.dart'
 import 'package:anchor/features/notes/presentation/editor/slash_hint.dart';
 import 'package:anchor/features/notes/presentation/editor/slash_menu.dart';
 import 'package:anchor/features/notes/presentation/note_edit_screen.dart';
+import 'package:anchor/features/notes/presentation/widgets/audio_card.dart';
 import 'package:anchor/features/notes/presentation/widgets/note_chips.dart';
 import 'package:anchor/features/notes/presentation/widgets/read_only_bottom_bar.dart';
 import 'package:anchor/features/reminders/data/notification_gateway.dart';
 import 'package:anchor/features/reminders/domain/reminder_schedule.dart';
 import 'package:anchor/features/tags/data/repository/tags_repository.dart';
 import 'package:anchor/features/tags/domain/tag.dart';
+import 'package:anchor/features/tags/presentation/tags_controller.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'reminder_permissions_test.dart' show FakeGateway;
@@ -47,6 +51,15 @@ class MockAttachmentsRepository extends Mock
     implements NoteAttachmentsRepository {}
 
 class MockPreferencesRepository extends Mock implements PreferencesRepository {}
+
+class _TagFilter extends SelectedTagFilter {
+  _TagFilter(this.tagId);
+
+  final String? tagId;
+
+  @override
+  String? build() => tagId;
+}
 
 class FakeActiveUserId extends ActiveUserId {
   @override
@@ -96,6 +109,11 @@ void main() {
     Note? note,
     bool isOnlyPage = false,
     bool opensFromList = false,
+    String? tagFilter,
+    String? noteId,
+    bool addsChecklistItem = false,
+    String? tagId,
+    GoRouter? router,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -110,38 +128,45 @@ void main() {
           ),
           activeUserIdProvider.overrideWith(FakeActiveUserId.new),
           notificationGatewayProvider.overrideWithValue(gateway),
+          selectedTagFilterProvider.overrideWith(() => _TagFilter(tagFilter)),
         ],
         child: MaterialApp.router(
+          builder: (context, child) => LegacyMaterialBridge(child: child!),
           localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
             FlutterQuillLocalizations.delegate,
           ],
-          routerConfig: GoRouter(
-            initialLocation: isOnlyPage
-                ? '/only'
-                : opensFromList
-                ? '/'
-                : '/note',
-            routes: [
-              GoRoute(
-                path: '/only',
-                builder: (_, _) => NoteEditScreen(note: note, noteId: note?.id),
-              ),
-              GoRoute(
-                path: '/',
-                builder: (_, _) => const Scaffold(body: Text('Notes')),
+          routerConfig:
+              router ??
+              GoRouter(
+                initialLocation: isOnlyPage
+                    ? '/only'
+                    : opensFromList
+                    ? '/'
+                    : '/note',
                 routes: [
                   GoRoute(
-                    path: 'note',
+                    path: '/only',
                     builder: (_, _) =>
                         NoteEditScreen(note: note, noteId: note?.id),
                   ),
+                  GoRoute(
+                    path: '/',
+                    builder: (_, _) => const Scaffold(body: Text('Notes')),
+                    routes: [
+                      GoRoute(
+                        path: 'note',
+                        builder: (_, _) => NoteEditScreen(
+                          note: note,
+                          noteId: noteId ?? note?.id,
+                          addsChecklistItem: addsChecklistItem,
+                          tagId: tagId,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
         ),
       ),
     );
@@ -207,6 +232,19 @@ void main() {
     expect(caret().renderEditable.cursorColor!.a, 1);
     await tester.pump(const Duration(milliseconds: 100));
     expect(caret().renderEditable.cursorColor!.a, 0);
+  });
+
+  testWidgets('a new note\'s title takes focus as soon as the note is drawn, '
+      'so the keyboard comes up while it opens', (tester) async {
+    await pumpScreen(tester, opensFromList: true);
+    GoRouter.of(tester.element(find.text('Notes'))).push('/note');
+    await tester.pump();
+    await tester.pump();
+
+    final route = ModalRoute.of(tester.element(titleField))!;
+    expect(route.animation!.status, AnimationStatus.forward);
+    expect(tester.widget<TextField>(titleField).focusNode!.hasFocus, isTrue);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('on iPhone, Back on a note that is the only page opens the '
@@ -275,6 +313,89 @@ void main() {
 
     verifyNever(() => notesRepo.createNote(any()));
     verifyNever(() => notesRepo.updateNote(any()));
+  });
+
+  testWidgets('a new note saved and then emptied is deleted on going back', (
+    tester,
+  ) async {
+    when(() => notesRepo.deleteForever(any())).thenAnswer((_) async {});
+    await pumpScreen(tester);
+    final controller = editorController(tester);
+    controller.replaceText(0, 0, 'hello', null);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    final created =
+        verify(() => notesRepo.createNote(captureAny())).captured.single
+            as Note;
+
+    controller.replaceText(0, 5, '', null);
+    await tester.pump();
+    await tester.tap(barButton('Back'));
+    await tester.pumpAndSettle();
+
+    verify(() => notesRepo.deleteForever([created.id])).called(1);
+    verifyNever(() => notesRepo.updateNote(any()));
+    expect(find.text('Notes'), findsOneWidget);
+  });
+
+  group('a new note opened in a tag', () {
+    setUp(() {
+      when(
+        () => tagsRepo.watchTags(),
+      ).thenAnswer((_) => Stream.value(const [Tag(id: 't1', name: 'ideas')]));
+    });
+
+    testWidgets('shows the tag and its edited line at once, and nothing '
+        'moves when it is first saved', (tester) async {
+      await pumpScreen(tester, tagFilter: 't1');
+      await tester.pump();
+      expect(find.text('ideas'), findsOneWidget);
+      expect(find.text('Edited today'), findsOneWidget);
+      final bodyTop = tester.getTopLeft(find.byType(RichTextEditor)).dy;
+
+      editorController(tester).replaceText(0, 0, 'hello', null);
+      await tester.pump(const Duration(seconds: 3));
+
+      final created =
+          verify(() => notesRepo.createNote(captureAny())).captured.single
+              as Note;
+      expect(created.tagIds, ['t1']);
+      expect(find.text('ideas'), findsOneWidget);
+      expect(find.text('Edited today'), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(RichTextEditor)).dy, bodyTop);
+    });
+
+    testWidgets('a new note from a tag widget starts with that tag', (
+      tester,
+    ) async {
+      await pumpScreen(tester, tagId: 't1');
+      await tester.pump();
+      expect(find.text('ideas'), findsOneWidget);
+
+      editorController(tester).replaceText(0, 0, 'hello', null);
+      await tester.pump(const Duration(seconds: 3));
+
+      final created =
+          verify(() => notesRepo.createNote(captureAny())).captured.single
+              as Note;
+      expect(created.tagIds, ['t1']);
+    });
+
+    testWidgets('lets the tag come off before it is saved', (tester) async {
+      await pumpScreen(tester, tagFilter: 't1');
+      await tester.pump();
+
+      await tester.tap(find.bySemanticsLabel('Remove ideas'));
+      await tester.pump();
+      expect(find.text('ideas'), findsNothing);
+
+      editorController(tester).replaceText(0, 0, 'hello', null);
+      await tester.pump(const Duration(seconds: 3));
+      final created =
+          verify(() => notesRepo.createNote(captureAny())).captured.single
+              as Note;
+      expect(created.tagIds, isEmpty);
+    });
   });
 
   testWidgets('typing a title autosaves a new note with that title', (
@@ -590,6 +711,83 @@ void main() {
     expect(saved.content, isNot(contains('hi')));
   });
 
+  testWidgets('a widget\'s new item waits however long the note takes to '
+      'load', (tester) async {
+    const note = Note(
+      id: 'n1',
+      title: 'Groceries',
+      content:
+          '{"ops":[{"insert":"Milk"},{"insert":"\\n","attributes":'
+          '{"list":"unchecked"}}]}',
+    );
+    final loaded = Completer<Note?>();
+    when(() => notesRepo.getNote('n1')).thenAnswer((_) => loaded.future);
+    await pumpScreen(tester, noteId: 'n1', addsChecklistItem: true);
+    for (var frame = 0; frame < 150; frame++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+
+    loaded.complete(note);
+    await tester.pump();
+    await tester.pump();
+
+    final document = editorController(tester).document;
+    expect(document.toPlainText(), 'Milk\n\n');
+    expect(parseDocumentLines(document).last.listType, 'unchecked');
+  });
+
+  testWidgets('a widget\'s new item left empty changes nothing', (
+    tester,
+  ) async {
+    const note = Note(
+      id: 'n1',
+      title: 'Groceries',
+      content:
+          '{"ops":[{"insert":"Milk"},{"insert":"\\n","attributes":'
+          '{"list":"unchecked"}}]}',
+    );
+    when(() => notesRepo.getNote('n1')).thenAnswer((_) async => note);
+    await pumpScreen(tester, noteId: 'n1', addsChecklistItem: true);
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump();
+    }
+    expect(editorController(tester).document.toPlainText(), 'Milk\n\n');
+
+    await tester.pump(const Duration(seconds: 3));
+    await leaveNote(tester);
+
+    verifyNever(() => notesRepo.updateNote(any()));
+  });
+
+  testWidgets('a widget\'s new item keeps a tick that came in meanwhile', (
+    tester,
+  ) async {
+    String groceries(String milk) =>
+        '{"ops":[{"insert":"Milk"},{"insert":"\\n","attributes":'
+        '{"list":"$milk"}},{"insert":"Eggs"},{"insert":"\\n",'
+        '"attributes":{"list":"unchecked"}}]}';
+    var reads = 0;
+    when(() => notesRepo.getNote('n1')).thenAnswer(
+      (_) async => Note(
+        id: 'n1',
+        title: 'Groceries',
+        content: groceries(reads++ == 0 ? 'unchecked' : 'checked'),
+      ),
+    );
+    await pumpScreen(tester, noteId: 'n1', addsChecklistItem: true);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    final document = editorController(tester).document;
+    expect(document.toPlainText(), 'Milk\nEggs\n\n');
+    expect(parseDocumentLines(document).map((line) => line.listType), [
+      'checked',
+      'unchecked',
+      'unchecked',
+    ]);
+  });
+
   testWidgets('editing an existing note autosaves an update', (tester) async {
     const note = Note(
       id: 'n1',
@@ -898,6 +1096,86 @@ void main() {
       await drainSnackbar(tester);
     });
 
+    testWidgets('Undo keeps words typed at the end of the last item on that '
+        'item', (tester) async {
+      await open(tester, groceries);
+
+      await choose(tester, 'Delete checked items');
+      editorController(tester).replaceText(4, 0, ' today', null);
+      await tester.pump();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(itemsOf(tester), [
+        ('Eggs today', 'unchecked'),
+        ('Milk', 'checked'),
+        ('Bread', 'checked'),
+      ]);
+      await drainSnackbar(tester);
+    });
+
+    testWidgets('Undo keeps words typed at the start of the line after a '
+        'deleted item on that line', (tester) async {
+      await open(
+        tester,
+        Note(
+          id: 'n1',
+          title: 'Groceries',
+          content: checklist([
+            ('Eggs', 'unchecked'),
+            ('Milk', 'checked'),
+            ('Bread', 'unchecked'),
+          ]),
+        ),
+      );
+
+      await choose(tester, 'Delete checked items');
+      editorController(tester).replaceText(5, 0, 'Rye ', null);
+      await tester.pump();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(itemsOf(tester), [
+        ('Eggs', 'unchecked'),
+        ('Milk', 'checked'),
+        ('Rye Bread', 'unchecked'),
+      ]);
+      await drainSnackbar(tester);
+    });
+
+    testWidgets('when every item was checked, Undo keeps what was typed in '
+        'the empty item left as an item of its own, above them', (
+      tester,
+    ) async {
+      final allChecked = Note(
+        id: 'n1',
+        title: 'Groceries',
+        content: checklist([('Milk', 'checked'), ('Bread', 'checked')]),
+      );
+      await open(tester, allChecked);
+      final before = editorController(tester).document.toDelta();
+
+      await choose(tester, 'Delete checked items');
+      expect(itemsOf(tester), [('', 'unchecked')]);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(editorController(tester).document.toDelta(), before);
+      await drainSnackbar(tester);
+
+      await choose(tester, 'Delete checked items');
+      editorController(tester).replaceText(0, 0, 'Eggs', null);
+      await tester.pump();
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(itemsOf(tester), [
+        ('Eggs', 'unchecked'),
+        ('Milk', 'checked'),
+        ('Bread', 'checked'),
+      ]);
+      await drainSnackbar(tester);
+    });
+
     testWidgets('Undo after leaving the note puts the items back in it', (
       tester,
     ) async {
@@ -922,6 +1200,81 @@ void main() {
 
       expect(deltaOf(saved?.content), deltaOf(groceries.content));
       await drainSnackbar(tester);
+    });
+  });
+
+  group('a tap in the margin beside the words', () {
+    const trip = Note(
+      id: 'n1',
+      title: 'Lisbon trip',
+      content: '{"ops":[{"insert":"Tram 28\\nCastle at 10\\n"}]}',
+    );
+
+    Offset besideLine(WidgetTester tester, int offset, {required bool left}) {
+      final editor = tester.allRenderObjects.whereType<RenderEditor>().first;
+      final caret = editor.getLocalRectForCaret(TextPosition(offset: offset));
+      final y = editor.localToGlobal(caret.center).dy;
+      final width = tester.getSize(find.byType(NoteEditScreen)).width;
+      return Offset(left ? 4 : width - 4, y);
+    }
+
+    testWidgets('puts the caret at the start or the end of that line', (
+      tester,
+    ) async {
+      await pumpScreen(tester, note: trip);
+      await tester.pumpAndSettle();
+      final controller = editorController(tester);
+
+      await tester.tapAt(besideLine(tester, 8, left: true));
+      await tester.pump();
+      expect(controller.selection, const TextSelection.collapsed(offset: 8));
+      expect(
+        tester.state<RichTextEditorState>(find.byType(RichTextEditor)).hasFocus,
+        isTrue,
+      );
+
+      await tester.tapAt(besideLine(tester, 0, left: false));
+      await tester.pump();
+      expect(controller.selection.isCollapsed, isTrue);
+      expect(controller.selection.baseOffset, 7);
+    });
+
+    testWidgets('beside the title puts the caret in the title', (tester) async {
+      await pumpScreen(tester, note: trip);
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(Offset(4, tester.getCenter(titleField).dy));
+      await tester.pump();
+
+      final title = tester.widget<TextField>(titleField);
+      expect(title.focusNode!.hasFocus, isTrue);
+      expect(
+        title.controller!.selection,
+        const TextSelection.collapsed(offset: 0),
+      );
+    });
+
+    testWidgets('on a note you can only view, shows it can\'t be changed', (
+      tester,
+    ) async {
+      final calls = PlatformCalls()..listen(tester);
+      await pumpScreen(
+        tester,
+        note: trip.copyWith(permission: NotePermission.viewer),
+      );
+      await tester.pumpAndSettle();
+      final controller = editorController(tester);
+
+      await tester.tapAt(besideLine(tester, 8, left: true));
+      await tester.pump();
+
+      expect(
+        tester.state<RichTextEditorState>(find.byType(RichTextEditor)).hasFocus,
+        isFalse,
+      );
+      expect(controller.selection, const TextSelection.collapsed(offset: 0));
+      expect(calls.haptics, ['HapticFeedbackType.warningNotification']);
+      await tester.pumpAndSettle();
     });
   });
 
@@ -1165,6 +1518,8 @@ void main() {
         'Italic',
         'Underline',
         'Strikethrough',
+        'Inline code',
+        'Clear formatting',
         'Hide keyboard',
       ]);
 
@@ -2068,6 +2423,46 @@ void main() {
       expect(calls.haptics, ['HapticFeedbackType.warningNotification']);
     });
 
+    testWidgets('a selection dragged down in a note you can only view stays '
+        'above its bar while the note scrolls', (tester) async {
+      usePhone(tester);
+      await pumpScreen(
+        tester,
+        note: Note(
+          id: 'n1',
+          title: 'Groceries',
+          content: longText(60),
+          state: NoteState.trashed,
+        ),
+      );
+      await settle(tester);
+      final bottomBar = tester.getRect(find.byType(ReadOnlyBottomBar));
+      final scroll = Scrollable.of(
+        tester.element(find.byType(RichTextEditor)),
+      ).position;
+      final editor = tester.state<RichTextEditorState>(
+        find.byType(RichTextEditor),
+      );
+      final text = tester.getTopLeft(find.byType(RichTextEditor));
+      await tester.longPressAt(text + const Offset(12, 12));
+      await settle(tester);
+      expect(editor.hasSelection, isTrue);
+
+      final gesture = await tester.startGesture(
+        editor.caretRect()!.bottomRight + const Offset(10, 10),
+      );
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump();
+      await gesture.moveTo(const Offset(100, 842));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(editor.caretRect()!.bottom, lessThanOrEqualTo(bottomBar.top));
+      }
+      expect(scroll.pixels, greaterThan(200));
+      await gesture.up();
+      await settle(tester);
+    });
+
     testWidgets('a snackbar sits 12 above the bar while writing', (
       tester,
     ) async {
@@ -2219,6 +2614,209 @@ void main() {
       expect(calls.launched, isEmpty);
       expect(calls.haptics, ['HapticFeedbackType.selectionClick']);
     });
+  });
+  group('Make a copy', () {
+    const packing = Note(
+      id: 'n1',
+      title: 'Packing list',
+      content: '{"ops":[{"insert":"Sunscreen\\n"}]}',
+    );
+    const copy = Note(
+      id: 'c1',
+      title: 'Packing list',
+      content: '{"ops":[{"insert":"Sunscreen\\n"}]}',
+    );
+
+    GoRouter routerFor(Note note) => GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('Notes')),
+          routes: [
+            GoRoute(
+              path: 'note/:id',
+              pageBuilder: (_, state) {
+                final extra = state.extra;
+                final copied = extra is CopiedNote ? extra : null;
+                final id = state.pathParameters['id']!;
+                return MaterialPage(
+                  key: ValueKey('note/$id'),
+                  child: NoteEditScreen(
+                    noteId: id,
+                    note: copied?.copy ?? (id == note.id ? note : null),
+                    copiedFromId: copied?.originalId,
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+
+    String location(GoRouter router) =>
+        router.routerDelegate.currentConfiguration.uri.toString();
+
+    Future<GoRouter> open(WidgetTester tester, Note note) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final router = routerFor(note);
+      when(() => notesRepo.getNote(any())).thenAnswer((_) async => null);
+      await pumpScreen(tester, router: router);
+      router.go(AppRoutes.note(note.id));
+      await tester.pumpAndSettle();
+      return router;
+    }
+
+    Future<void> makeCopy(WidgetTester tester) async {
+      await tester.tap(barButton('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make a copy'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('More offers Make a copy, also on a note shared for viewing', (
+      tester,
+    ) async {
+      await open(tester, packing.copyWith(permission: NotePermission.viewer));
+
+      await tester.tap(barButton('More'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Make a copy'), findsOneWidget);
+    });
+
+    testWidgets('a note with nothing in it has no Make a copy', (tester) async {
+      await open(
+        tester,
+        const Note(id: 'n1', title: '', content: '{"ops":[]}'),
+      );
+
+      await tester.tap(barButton('More'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Version history'), findsOneWidget);
+      expect(find.text('Make a copy'), findsNothing);
+    });
+
+    testWidgets('a note with only a file still has Make a copy', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        const Note(
+          id: 'n1',
+          title: '',
+          content: '{"ops":[]}',
+          attachmentCount: 1,
+        ),
+      );
+
+      await tester.tap(barButton('More'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Make a copy'), findsOneWidget);
+    });
+
+    testWidgets('opens the copy in place of the note and offers Undo', (
+      tester,
+    ) async {
+      when(() => notesRepo.copyNote('n1')).thenAnswer((_) async => copy);
+      final router = await open(tester, packing);
+
+      await makeCopy(tester);
+
+      verify(() => notesRepo.copyNote('n1')).called(1);
+      expect(location(router), AppRoutes.note('c1'));
+      expect(find.text('Copy created'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+
+      await tester.tap(barButton('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notes'), findsOneWidget);
+      await drainSnackbar(tester);
+    });
+
+    testWidgets('Undo deletes the copy and opens the note again', (
+      tester,
+    ) async {
+      when(() => notesRepo.copyNote('n1')).thenAnswer((_) async => copy);
+      when(() => notesRepo.deleteForever(any())).thenAnswer((_) async {});
+      final router = await open(tester, packing);
+      await makeCopy(tester);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      verify(() => notesRepo.deleteForever(['c1'])).called(1);
+      expect(location(router), AppRoutes.note('n1'));
+      verifyNever(
+        () => notesRepo.updateNote(
+          any(that: isA<Note>().having((note) => note.id, 'id', 'c1')),
+        ),
+      );
+      await drainSnackbar(tester);
+    });
+
+    testWidgets('a copy that fails says so and stays on the note', (
+      tester,
+    ) async {
+      when(() => notesRepo.copyNote('n1')).thenThrow(Exception('disk full'));
+      final router = await open(tester, packing);
+
+      await makeCopy(tester);
+
+      expect(find.text('Couldn’t make a copy'), findsOneWidget);
+      expect(location(router), AppRoutes.note('n1'));
+      await drainSnackbar(tester);
+    });
+  });
+  // iPhone Duo open: the status bar takes an 84 wide column on the right.
+  testWidgets('the attachments scroll under a side inset and the words stay '
+      'clear of it', (tester) async {
+    tester.view
+      ..physicalSize = const Size(951 * 3, 669 * 3)
+      ..devicePixelRatio = 3
+      ..padding = const FakeViewPadding(right: 84 * 3, bottom: 34 * 3);
+    addTearDown(tester.view.reset);
+    when(() => attachmentsRepo.watchAttachments(any())).thenAnswer(
+      (_) => Stream.value(const [
+        NoteAttachment(
+          id: 'a1',
+          noteId: 'n1',
+          type: AttachmentType.audio,
+          originalFilename: 'Tram.m4a',
+          mimeType: 'audio/mp4',
+          fileSize: 1000,
+        ),
+      ]),
+    );
+    await pumpScreen(
+      tester,
+      note: const Note(
+        id: 'n1',
+        title: 'Lisbon trip',
+        content: '{"ops":[{"insert":"Tram 28\\n"}]}',
+        attachmentCount: 1,
+      ),
+      isOnlyPage: true,
+    );
+    await tester.pumpAndSettle();
+
+    final strip = tester.getRect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ListView && widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect([strip.left, strip.right], [0, 951]);
+    expect(tester.getRect(find.byType(AudioCard)).left, 16);
+    expect(tester.getRect(find.byType(RichTextEditor)).right, 951 - 84 - 16);
+    expect(tester.getRect(titleField).right, 951);
   });
 }
 
