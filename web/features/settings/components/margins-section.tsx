@@ -20,6 +20,9 @@ import {
   useSaveStatus,
 } from "./settings-blocks";
 
+/** The unit symbol is the same in every language. */
+const UNIT = "px";
+
 /** The note's width when its margins are automatic. */
 const AUTO_COLUMN = 780;
 
@@ -94,7 +97,7 @@ function MarginRoller({
       >
         <Plus aria-hidden />
       </Button>
-      <span className="text-meta text-muted-foreground">px</span>
+      <span className="text-meta text-muted-foreground">{UNIT}</span>
       <Button
         type="button"
         variant="quiet"
